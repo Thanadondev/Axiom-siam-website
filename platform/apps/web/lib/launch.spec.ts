@@ -4,7 +4,7 @@ import { isOpen } from "./launch";
 describe("bibs-only launch", () => {
   it("keeps the bib pages and everything around an order open", () => {
     for (const p of ["/", "/order/bib", "/order/upload", "/shop/bib", "/shop/rim", "/checkout?design=x", "/design", "/design?kit=bib",
-      "/orders/abc/invoice", "/account", "/login?next=/account", "/auth/magic", "/tracking", "/admin/production", "/coming-soon"]) {
+      "/orders/abc/invoice", "/account", "/login?next=/account", "/auth/magic", "/tracking", "/patterns", "/admin/production", "/coming-soon"]) {
       expect(isOpen(p), p).toBe(true);
     }
   });

@@ -8,7 +8,7 @@
  * the advanced designer (/design) — it draws on the bib's pattern, and its
  * orders carry their own print data (bibs/designer-print.ts in the API) —
  * plus everything around an order: sign-in, account, checkout, payment,
- * invoices, tracking and the admin side.
+ * invoices, tracking and the admin side, and the free sewing patterns (/patterns).
  *
  * NEXT_PUBLIC_OPEN_ALL=1 opens every page again (read at build time).
  */
@@ -23,7 +23,7 @@ const OPEN = [
   "/shop/bib", "/shop/rim", // /shop/rim is the old address of /shop/bib
   "/checkout", "/orders", "/account",
   "/login", "/register", "/verify", "/forgot-password", "/reset-password", "/auth",
-  "/terms", "/tracking", "/process",
+  "/terms", "/tracking", "/process", "/patterns",
   "/admin",
   "/coming-soon",
 ];

@@ -8,7 +8,7 @@ const CONTACT_LINE = "@axiomsiam";
 
 /**
  * The footer of every page but the home page (in the page's language, Thai by default): the same
- * stations as the header menu, your orders, and how to reach us (#contact).
+ * stations as the header menu, the free patterns, your orders, and how to reach us (#contact).
  */
 export default function StoreFooter({ lang = "th" }: { lang?: Lang }) {
   const L = tri(lang);
@@ -27,6 +27,7 @@ export default function StoreFooter({ lang = "th" }: { lang?: Lang }) {
         <div>
           <h4>{L("เมนู", "Menu", "メニュー")}</h4>
           {SITE_NAV.map(s => <Link key={s.href} href={s.href}>{L(...s.title)}<SoonTag href={s.href} /></Link>)}
+          <Link href="/patterns">{L("แพทเทิร์นฟรี", "Free patterns", "無料型紙")}</Link>
           <Link href="/account">{L("ออเดอร์ของฉัน", "My orders", "注文履歴")}</Link>
         </div>
         <div id="contact">

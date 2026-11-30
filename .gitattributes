@@ -1,0 +1,4 @@
+# Files git must never touch line endings of (core.autocrlf would corrupt them)
+*.pdf binary
+*.ai binary
+*.eps binary

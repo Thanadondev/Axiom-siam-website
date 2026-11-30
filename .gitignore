@@ -65,6 +65,8 @@ platform/portfolio/*_preview.png
 # ---------- generated deliverables (regenerate from the script, don't track) ----------
 axiom-platform-summary.pptx
 *.pdf
+# ...except the free patterns the site gives away (/patterns, scripts/free-patterns)
+!platform/apps/web/public/patterns/**/*.pdf
 
 # ---------- working assets, not source ----------
 # Raw art / renders live outside git — they bloat clones and are never imported
