@@ -23,6 +23,8 @@ coverage/
 **/.env
 **/.env.local
 !**/.env.example
+# a note of an API key kept next to the project
+API Claude.txt
 
 # ---------- logs ----------
 *.log
@@ -40,6 +42,8 @@ Thumbs.db
 # ---------- large media (exceed GitHub's 100MB limit — back up elsewhere) ----------
 platform/video/
 *.mp4
+# the home page's factory clips are small (about 2-3 MB each) and the page needs them
+!platform/apps/web/public/factory/*.mp4
 *.mov
 *.avi
 
@@ -61,6 +65,8 @@ platform/portfolio/*_preview.png
 # ---------- generated deliverables (regenerate from the script, don't track) ----------
 axiom-platform-summary.pptx
 *.pdf
+# ...except the free patterns the site gives away (/patterns, scripts/free-patterns)
+!platform/apps/web/public/patterns/**/*.pdf
 
 # ---------- working assets, not source ----------
 # Raw art / renders live outside git — they bloat clones and are never imported

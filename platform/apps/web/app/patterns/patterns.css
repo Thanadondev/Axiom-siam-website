@@ -1,0 +1,47 @@
+/* /patterns: free sewing patterns, a card per product with its sizes and downloads */
+
+.pt { width: min(1280px, calc(100vw - 2 * clamp(16px, 3vw, 40px))); margin: 0 auto; padding: clamp(18px, 3vw, 36px) 0 clamp(36px, 5vw, 64px); }
+.pt-top { max-width: 760px; margin-bottom: 22px; }
+.pt-title { margin: 6px 0 10px; font-size: clamp(26px, 3.2vw, 44px); font-weight: 800; line-height: 1.15; letter-spacing: -.01em; }
+.pt-sub { margin: 0; color: var(--ax-mute); line-height: 1.7; }
+
+.pt-steps { list-style: none; counter-reset: pt; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 28px; padding: 0; }
+.pt-steps li { counter-increment: pt; position: relative; padding: 14px 16px 14px 52px; border: 1px solid var(--ax-line); border-radius: 12px; background: var(--ax-panel); }
+.pt-steps li::before {
+  content: counter(pt); position: absolute; left: 14px; top: 14px; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; font: 800 13px/1 var(--ax-mono); color: var(--ax-accent-ink); background: var(--ax-accent);
+}
+.pt-steps b { display: block; margin-bottom: 4px; }
+.pt-steps span { display: block; font-size: 13.5px; line-height: 1.6; color: var(--ax-mute); }
+
+.pt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.pt-card { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; padding: 16px; border: 1px solid var(--ax-line); border-radius: 14px; background: var(--ax-panel); }
+.pt-pic { display: block; align-self: start; border-radius: 10px; overflow: hidden; background: var(--ax-paper); aspect-ratio: 3 / 4; }
+.pt-pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pt-body { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.pt-body h2 { margin: 0; font-size: 19px; line-height: 1.3; }
+.pt-body p { margin: 0; font-size: 13.5px; line-height: 1.65; color: var(--ax-mute); }
+
+.pt-sizes { display: flex; flex-wrap: wrap; gap: 6px; }
+.pt-sizes button {
+  min-width: 42px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--ax-line-2, var(--ax-line)); background: transparent;
+  color: var(--ax-ink); font: 600 13px/1 var(--ax-body); cursor: pointer; transition: border-color .15s, background .15s;
+}
+.pt-sizes button:hover { border-color: var(--ax-ink); }
+.pt-sizes button[aria-checked="true"] { background: var(--ax-accent); border-color: var(--ax-accent); color: var(--ax-accent-ink); }
+.pt-dims { font-size: 12.5px; color: var(--ax-mute); }
+
+.pt-dl { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+.pt-dl .ax-btn { justify-content: space-between; gap: 10px; text-align: left; }
+.pt-dl em { font-style: normal; font-weight: 500; font-size: 12px; opacity: .75; }
+
+.pt-foot { margin-top: 28px; display: grid; gap: 16px; }
+.pt-foot p { margin: 0; font-size: 13px; line-height: 1.7; color: var(--ax-mute); }
+.pt-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 18px 20px; border-radius: 14px; border: 1px solid var(--ax-line); background: var(--ax-panel); }
+
+@media (max-width: 1060px) { .pt-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .pt-steps { grid-template-columns: minmax(0, 1fr); }
+  .pt-card { grid-template-columns: minmax(0, 1fr); }
+  .pt-pic { aspect-ratio: 4 / 3; }
+}
