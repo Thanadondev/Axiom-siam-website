@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { createContext, Fragment, useContext, useEffect, useMemo, useState } from "react";
+import { DTP_PALETTE } from "../lib/printers";
 
 /**
  * Colour picker over the production palette (palette.js — the same DTP chart
@@ -42,25 +43,52 @@ declare global {
   interface Window { AXIOM_PALETTE?: Swatch[] }
 }
 
-/** loads /designer/palette.js once and hands back the swatches */
-export function usePalette(): Swatch[] {
+/**
+ * The colour chart the pickers below offer: the DTP chart, or the one of the printer picked
+ * (the bib designer sets it, lib/printers.ts).
+ */
+export const PaletteSource = createContext<string>(DTP_PALETTE);
+
+/** printers' own charts (JSON), fetched once each */
+const charts = new Map<string, Promise<Swatch[]>>();
+function loadChart(src: string): Promise<Swatch[]> {
+  let p = charts.get(src);
+  if (!p) {
+    p = fetch(src).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+    p.catch(() => charts.delete(src));
+    charts.set(src, p);
+  }
+  return p;
+}
+
+/** loads the chart once and hands back the swatches: /designer/palette.js (the DTP chart), or `src` / the PaletteSource */
+export function usePalette(src?: string): Swatch[] {
+  const ctx = useContext(PaletteSource);
+  const from = src ?? ctx;
   const [pal, setPal] = useState<Swatch[]>([]);
   useEffect(() => {
+    let live = true;
+    if (from !== DTP_PALETTE) {
+      // a printer's chart that won't load: the DTP chart rather than no colours at all
+      loadChart(from).then(p => live && setPal(p), () => live && setPal(window.AXIOM_PALETTE ?? []));
+      return () => { live = false; };
+    }
     if (window.AXIOM_PALETTE) { setPal(window.AXIOM_PALETTE); return; }
     const existing = document.getElementById("axiom-palette");
-    const done = () => setPal(window.AXIOM_PALETTE ?? []);
-    if (existing) { existing.addEventListener("load", done); return; }
+    const done = () => live && setPal(window.AXIOM_PALETTE ?? []);
+    if (existing) { existing.addEventListener("load", done); return () => { live = false; existing.removeEventListener("load", done); }; }
     const s = document.createElement("script");
     s.id = "axiom-palette";
-    s.src = "/designer/palette.js";
+    s.src = DTP_PALETTE;
     s.onload = done;
     document.head.appendChild(s);
-  }, []);
+    return () => { live = false; };
+  }, [from]);
   return pal;
 }
 
 /** the chart's rows: ten swatches each, in its order */
-function chartRows(palette: Swatch[]): Swatch[][] {
+export function chartRows(palette: Swatch[]): Swatch[][] {
   const sorted = [...palette].sort((a, b) => (a.n ?? "").localeCompare(b.n ?? ""));
   const rows: Swatch[][] = [];
   for (let i = 0; i < sorted.length; i += 10) rows.push(sorted.slice(i, i + 10));
