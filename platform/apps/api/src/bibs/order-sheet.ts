@@ -70,6 +70,13 @@ export function svgShapes(shapes: Shape[], ids: { n: number }): { defs: string; 
   return { defs, body };
 }
 
+/** one piece on its own, in mm, nothing outside its cut line: what the 3D view lays on the model */
+export function pieceSvg(p: { w: number; h: number }, shapes: Shape[]): string {
+  const { defs, body } = svgShapes(shapes, { n: 0 });
+  const r = (v: number) => Math.round(v * 100) / 100;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${r(p.w * 2)}" height="${r(p.h * 2)}" viewBox="0 0 ${r(p.w)} ${r(p.h)}"><defs>${defs}</defs>${body}</svg>`;
+}
+
 export const label = (text: string, h: number, at: Parameters<typeof textShape>[3], fill: string, out: Shape[]) => {
   const t = textShape(text, "label", { h }, at, 1);
   if (t) out.push({ kind: "path", segs: t.segs, fill });

@@ -17,13 +17,16 @@ export interface Station {
   place: T3;
   /** one line about it */
   about: T3;
+  /** a second way in, shown beside "Go" on the station's card */
+  also?: { href: string; label: T3 };
 }
 
 export const STATIONS: Station[] = [
   { id: "printing", href: "/order/bib", title: ["ออกแบบเอี๊ยม", "Design a bib", "ビブをデザイン"], place: ["เครื่องพิมพ์", "Printing", "プリント"],
     about: ["ออกแบบเอี๊ยมบนเว็บ เลือกสี ลาย ใส่ชื่อและเบอร์ทั้งทีม แล้วสั่งพิมพ์ได้เลย",
       "Design your team's bibs online: colours, pattern, every name and number, then order.",
-      "ウェブでビブをデザイン。色・柄・チーム全員の名前と番号を入れてそのまま注文。"] },
+      "ウェブでビブをデザイン。色・柄・チーム全員の名前と番号を入れてそのまま注文。"],
+    also: { href: "/shop/bib", label: ["ดูแบบ 3D", "See it in 3D", "3Dで見る"] } },
   { id: "heatpress", href: "/order/upload", title: ["ส่งไฟล์เอง", "Send your own file", "データ入稿"], place: ["เครื่องรีดร้อน", "Heat press", "ヒートプレス"],
     about: ["มีไฟล์งานอยู่แล้ว อัปโหลด zip ของทีม แล้วเราผลิตให้",
       "Already have the artwork? Upload your team's zip and we make it.",

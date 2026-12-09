@@ -211,7 +211,16 @@ export default function FactoryHome({ lang }: { lang: Lang }) {
             <b>{t(zoom.title)}{zoom.href && isSoon(zoom.href) && <em className="ax-soon">Coming soon</em>}</b>
             <p>{t(zoom.about)}</p>
             {zoom.href
-              ? <Link href={zoom.href} className="ax-btn solid">{L("ไปต่อ", "Go", "進む")} →</Link>
+              ? (
+                <div className="fx-go">
+                  <Link href={zoom.href} className="ax-btn solid">{L("ไปต่อ", "Go", "進む")} →</Link>
+                  {zoom.also && (
+                    <Link href={zoom.also.href} className="ax-btn ghost">
+                      {t(zoom.also.label)}{isSoon(zoom.also.href) && <em className="ax-soon">Coming soon</em>}
+                    </Link>
+                  )}
+                </div>
+              )
               : (
                 <div className="fx-contact">
                   <a href={`mailto:${CONTACT_EMAIL}`} className="ax-btn solid">{CONTACT_EMAIL}</a>

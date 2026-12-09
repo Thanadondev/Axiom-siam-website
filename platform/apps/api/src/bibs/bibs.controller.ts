@@ -12,6 +12,8 @@ const SheetSchema = z.object({
   design: z.unknown().optional(),
   logoUrl: z.string().max(200).optional(),
   size: z.string().max(8).optional(),
+  /** also each side's front and back on their own, for the bib designer's 3D view */
+  pieces: z.boolean().optional(),
   /** or a design from the 3D studio (/shop/bib, its flat view): drawn as its orders print */
   kit: z.unknown().optional(),
   /** its names and numbers; none = the one on the kit, size M */
@@ -37,7 +39,7 @@ export class BibsController {
       const list = rows?.length ? rows.map(r => ({ ...r, number: r.number.replace(/\D/g, "") })) : one;
       return this.bibs.sheet(kitBibDesign(kit, list), kitLogoUrl(kit), size);
     }
-    return this.bibs.sheet(p.data.design, p.data.logoUrl, size);
+    return this.bibs.sheet(p.data.design, p.data.logoUrl, size, !!p.data.pieces);
   }
 }
 

@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 import AppShell from "../../../components/AppShell";
 import VerifyEmailNotice, { isUnverified } from "../../../components/VerifyEmailNotice";
 import SwatchPicker from "../../../components/SwatchPicker";
+import LockerScene, { type LockerView } from "../../../components/LockerScene";
+import { kitById } from "../../../lib/kits";
+import type { JerseyLook } from "../../../lib/jersey3d";
 import { useAuth } from "../../../lib/auth-context";
 import { inkClashes } from "../../../lib/ink-contrast";
 import { apiFetch } from "../../../lib/api";
@@ -21,7 +24,13 @@ import { readRoster, numberedLines, countBySize, BIB_SIZES, BIB_SIZE_LABEL, NAME
  * on the right is drawn by the API from the very shapes that go into the print
  * files; when the order is placed the API builds the job (one print file per
  * bib, the order sheet, the name list) and it travels like an uploaded zip.
+ * The 3D view wears the same drawing: the API sends each side's front and back
+ * piece with the sheet, and they are laid on the bib's model (lib/jersey3d prints).
  */
+
+/** the bib's 3D model: the kit studio's basketball singlet, cut on the same template (CB-005) */
+const BIB_KIT = kitById("bib")!;
+type Pieces = { map: { W: number; top: number; H: number }; sides: { front: string; back: string }[] };
 
 type Product = "bib_r" | "bib_n";
 type Pattern = "plain" | "stripes" | "hoops";
@@ -101,6 +110,12 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   const [sheetSize, setSheetSize] = useState<string>("");
   const [sheetErr, setSheetErr] = useState("");
   const [drawing, setDrawing] = useState(false);
+  // the preview: the bib in 3D (wearing the drawn pieces), or the order sheet itself
+  const [show3d, setShow3d] = useState(true);
+  const [no3d, setNo3d] = useState(false);   // no WebGL here: the order sheet only
+  const [face, setFace] = useState<LockerView>("front");
+  const [side3d, setSide3d] = useState<0 | 1>(0);
+  const [pieces, setPieces] = useState<Pieces | null>(null);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [addrId, setAddrId] = useState("");
   const [agent, setAgent] = useState<{ name: string; fee: number } | null>(null);
@@ -171,14 +186,21 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
     const t = setTimeout(async () => {
       setDrawing(true);
       try {
-        const body = await apiFetch<{ svg: string; size: string; sizes: string[] }>("/bibs/sheet", {
+        const body = await apiFetch<{ svg: string; size: string; sizes: string[]; pieces?: { map: Pieces["map"]; sides: { front: string; back: string }[] } }>("/bibs/sheet", {
           method: "POST",
-          body: JSON.stringify({ design, logoUrl: show.frontLogo ? logo?.url : undefined, size: sheetSize || undefined }),
+          body: JSON.stringify({ design, logoUrl: show.frontLogo ? logo?.url : undefined, size: sheetSize || undefined, pieces: !no3d }),
         });
-        const url = URL.createObjectURL(new Blob([body.svg], { type: "image/svg+xml" }));
+        const svgUrl = (svg: string) => URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+        const url = svgUrl(body.svg);
         if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
         lastUrl.current = url;
         setSheet({ url, size: body.size, sizes: body.sizes });
+        if (body.pieces) {
+          const sides = body.pieces.sides.map(s => ({ front: svgUrl(s.front), back: svgUrl(s.back) }));
+          pieceUrls.current.forEach(u => URL.revokeObjectURL(u));
+          pieceUrls.current = sides.flatMap(s => [s.front, s.back]);
+          setPieces({ map: body.pieces.map, sides });
+        }
         setSheetErr("");
       } catch {
         setSheetErr(L("ตอนนี้แสดงตัวอย่างไม่ได้ — ลองอีกครั้ง", "Couldn't draw the preview just now — try again", "プレビューを表示できませんでした。もう一度お試しください"));
@@ -186,8 +208,28 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
     }, 450);
     return () => clearTimeout(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [design, logo?.url, sheetSize, show.frontLogo]);
-  useEffect(() => () => { if (lastUrl.current) URL.revokeObjectURL(lastUrl.current); }, []);
+  }, [design, logo?.url, sheetSize, show.frontLogo, no3d]);
+  const pieceUrls = useRef<string[]>([]);
+  useEffect(() => () => {
+    if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
+    pieceUrls.current.forEach(u => URL.revokeObjectURL(u));
+  }, []);
+
+  // ---------- the 3D bib: the side being coloured, wearing its drawn pieces
+  useEffect(() => { if (step === "sideA") setSide3d(0); else if (step === "sideB") setSide3d(1); }, [step]);
+  const at3d = product === "bib_r" ? side3d : 0;
+  const s3 = used[at3d];
+  const sample = design.roster[0];
+  const look3d = useMemo<JerseyLook>(() => ({
+    colors: { body: s3.body, sleeve: s3.body, trim: s3.ribs ? s3.rib.neck : s3.body, stripe: s3.patternColor, number: s3.ink },
+    pattern: s3.pattern === "stripes" ? "stripes" : s3.pattern === "hoops" ? "bibHoops" : "none",
+    trim: s3.ribs ? "full" : "none",
+    fabric: "mesh",
+    // drawn by the pieces; the number still names the locker on the floor
+    name: "", number: sample?.number ?? "", font: "block", logo: null,
+    ...(s3.ribs ? { ribs: s3.rib } : {}),
+    ...(pieces?.sides[at3d] ? { prints: { ...pieces.sides[at3d], map: pieces.map } } : {}),
+  }), [s3, sample?.number, pieces, at3d]);
 
   // ---------- actions
   async function onLogo(f?: File | null) {
@@ -601,17 +643,47 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
         </div>
 
         <div className="acard ou-summary">
-          <h2 className="ah2">{L("ใบสั่งงาน (Order Sheet)", "Order sheet", "オーダーシート")}</h2>
+          <div className="bd-viewhead">
+            <h2 className="ah2">{L("ตัวอย่าง", "Preview", "プレビュー")}</h2>
+            <div className="bd-seg" role="group" aria-label={L("มุมมอง", "View", "表示")}>
+              <button type="button" aria-pressed={show3d && !no3d} disabled={no3d} onClick={() => setShow3d(true)}>3D</button>
+              <button type="button" aria-pressed={!show3d || no3d} onClick={() => setShow3d(false)}>{L("ใบสั่งงาน", "Order sheet", "オーダーシート")}</button>
+            </div>
+          </div>
           {sheet && sheet.sizes.length > 1 && (
-            <div className="bd-tabs" role="tablist">
+            <div className="bd-tabs" role="tablist" aria-label={L("ไซส์", "Size", "サイズ")}>
               {sheet.sizes.map(z => <button key={z} type="button" role="tab" aria-selected={sheet.size === z} onClick={() => setSheetSize(z)}>{sizeName(z)}</button>)}
             </div>
           )}
-          <a className="bd-sheet" data-busy={drawing ? "" : undefined} href={sheet?.url} target="_blank" rel="noreferrer" aria-label={L("เปิดใบสั่งงานเต็มจอ", "Open the order sheet full size", "オーダーシートを拡大表示")}>
-            {sheet ? <img src={sheet.url} alt={L("ตัวอย่างใบสั่งงาน", "Order sheet preview", "オーダーシートのプレビュー")} /> : <span className="dim">{L("กำลังวาด…", "Drawing…", "作成中…")}</span>}
-          </a>
-          {sheetErr && <p className="ou-warn">⚠ {sheetErr}</p>}
-          <p className="dim" style={{ fontSize: 12.5, marginTop: 6 }}>{L("ภาพนี้วาดจากไฟล์งานจริงที่จะส่งเข้าผลิต · คลิกเพื่อดูเต็มจอ", "Drawn from the very print files that go to production · click to enlarge", "実際の入稿データから描いています · クリックで拡大")}</p>
+          {show3d && !no3d ? (
+            <>
+              <div className="bd-3d" data-busy={drawing || !pieces ? "" : undefined}>
+                <LockerScene kit={BIB_KIT} look={look3d} view={face} close onFail={() => setNo3d(true)} />
+                <div className="bd-3d-ctl">
+                  {(["front", "side", "back"] as LockerView[]).map(v => (
+                    <button key={v} type="button" aria-pressed={face === v} onClick={() => setFace(v)}>
+                      {v === "front" ? L("ด้านหน้า", "Front", "前") : v === "side" ? L("ด้านข้าง", "Side", "横") : L("ด้านหลัง", "Back", "後ろ")}
+                    </button>
+                  ))}
+                  {product === "bib_r" && (["A", "B"] as const).map((x, i) => (
+                    <button key={x} type="button" className={i === 0 ? "gap" : undefined} aria-pressed={at3d === i} onClick={() => setSide3d(i as 0 | 1)}>
+                      {L(`ด้าน ${x}`, `Side ${x}`, `${x}面`)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {sheetErr && <p className="ou-warn">⚠ {sheetErr}</p>}
+              <p className="dim" style={{ fontSize: 12.5, marginTop: 6 }}>{L("ลากเพื่อหมุน · ลายบนตัวเสื้อวาดจากไฟล์งานจริง สีบนจออาจต่างจากของจริงเล็กน้อย", "Drag to turn · the print on the bib is drawn from the real print files; colours on screen may differ slightly", "ドラッグで回転 · ビブの柄は実際の入稿データから描いています（画面の色は実物と多少異なります）")}</p>
+            </>
+          ) : (
+            <>
+              <a className="bd-sheet" data-busy={drawing ? "" : undefined} href={sheet?.url} target="_blank" rel="noreferrer" aria-label={L("เปิดใบสั่งงานเต็มจอ", "Open the order sheet full size", "オーダーシートを拡大表示")}>
+                {sheet ? <img src={sheet.url} alt={L("ตัวอย่างใบสั่งงาน", "Order sheet preview", "オーダーシートのプレビュー")} /> : <span className="dim">{L("กำลังวาด…", "Drawing…", "作成中…")}</span>}
+              </a>
+              {sheetErr && <p className="ou-warn">⚠ {sheetErr}</p>}
+              <p className="dim" style={{ fontSize: 12.5, marginTop: 6 }}>{L("ภาพนี้วาดจากไฟล์งานจริงที่จะส่งเข้าผลิต · คลิกเพื่อดูเต็มจอ", "Drawn from the very print files that go to production · click to enlarge", "実際の入稿データから描いています · クリックで拡大")}</p>
+            </>
+          )}
 
           <hr className="ou-hr" />
           {!bd ? (

@@ -373,3 +373,17 @@ a.noteitem:hover{background:var(--soft)}
   .bd-fonts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bd-logo { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* /order/bib preview: the bib in 3D (LockerScene, wearing the drawn pieces) or the order sheet */
+.bd-viewhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.bd-viewhead .ah2 { margin: 0; }
+.bd-seg { display: inline-flex; border: 1.5px solid var(--border); border-radius: 999px; overflow: hidden; }
+.bd-seg button { padding: 5px 12px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.bd-seg button[aria-pressed="true"] { background: var(--brand); color: #fff; font-weight: 700; }
+.bd-seg button:disabled { opacity: .45; cursor: not-allowed; }
+.bd-3d { position: relative; height: clamp(320px, 56vh, 540px); margin-top: 8px; border-radius: 12px; overflow: hidden; background: #111214; transition: opacity .2s; }
+.bd-3d[data-busy] { opacity: .85; }
+.bd-3d-ctl { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; pointer-events: none; }
+.bd-3d-ctl button { pointer-events: auto; padding: 5px 11px; border: 1px solid rgba(255,255,255,.28); border-radius: 999px; background: rgba(17,18,20,.72); color: #e3e1dc; font: inherit; font-size: 12.5px; cursor: pointer; }
+.bd-3d-ctl button[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); color: #fff; font-weight: 700; }
+.bd-3d-ctl button.gap { margin-left: 10px; }

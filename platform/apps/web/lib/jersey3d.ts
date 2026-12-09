@@ -19,9 +19,16 @@ import type { FabricId, FontId, KitColors, KitCut, PatternId } from "./kits";
 import { FONTS, trimEdges } from "./kits";
 import type { TrimId } from "./garment-options";
 
+/**
+ * The 3D patterns: the kit studio's, plus the bib designer's own two (/order/bib), drawn as
+ * the API cuts them on the bib (bibs/draw.ts): "stripes" 7 equal stripes across, the 2nd,
+ * 4th and 6th coloured; "bibHoops" 5 bands from below the armholes to the hem, 1st, 3rd, 5th coloured.
+ */
+export type LookPattern = PatternId | "stripes" | "bibHoops";
+
 export interface JerseyLook {
   colors: KitColors;
-  pattern: PatternId;
+  pattern: LookPattern;
   trim: TrimId;
   fabric: FabricId;
   name: string;
@@ -33,6 +40,14 @@ export interface JerseyLook {
   logo?: string | null;
   /** print the logo in the number colour (one-colour print) instead of its own colours */
   logoTint?: boolean;
+  /**
+   * the print itself, as the API draws it for the bib designer (/order/bib): this side's front and
+   * back pieces (SVG URLs), laid on the torso through `map` (api bibs/draw.ts KIT: the piece spans
+   * x -W..W and y top..top-H) in place of the name, number and logo drawn here
+   */
+  prints?: { front: string; back: string; map: { W: number; top: number; H: number } };
+  /** each band in its own colour (the bib's ribs), instead of `colors.trim` where the trim level puts one */
+  ribs?: { neck: string; arm: string; hem: string };
 }
 
 export interface Jersey {
@@ -63,7 +78,7 @@ export type PrintLayout = "top" | "hoodie" | "shorts" | "pants";
 /** torso width the print sizes were set against; other widths scale to keep real size */
 const REF_WIDTH = 2.6;
 
-const PATTERN_INDEX: Record<PatternId, number> = { none: 0, diagonal: 1, chest: 2, side: 3, pin: 4, hoops: 5 };
+const PATTERN_INDEX: Record<LookPattern, number> = { none: 0, diagonal: 1, chest: 2, side: 3, pin: 4, hoops: 5, stripes: 6, bibHoops: 7 };
 
 const lin = (THREE: any, hex: string) => new THREE.Color(hex).convertSRGBToLinear();
 
@@ -159,6 +174,16 @@ function logo(): Promise<HTMLImageElement | null> {
 }
 
 const imageCache = new Map<string, Promise<HTMLImageElement | null>>();
+/** an image loaded once, not kept (the bib designer's pieces change with every edit) */
+function imageOnce(src: string): Promise<HTMLImageElement | null> {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => res(null);
+    img.src = src;
+  });
+}
+
 function imageOf(src: string): Promise<HTMLImageElement | null> {
   if (!imageCache.has(src)) {
     imageCache.set(src, new Promise(res => {
@@ -321,7 +346,9 @@ if (uPattern > 0.5 && uPattern < 1.5) { float d = y + x * 0.42; m = band(d, -0.0
 else if (uPattern > 1.5 && uPattern < 2.5) { m = band(y, uTop - 1.28, uTop - 0.88); }
 else if (uPattern > 2.5 && uPattern < 3.5) { m = smoothstep(uW * 0.74, uW * 0.76, abs(x)); }
 else if (uPattern > 3.5 && uPattern < 4.5) { m = step(fract(x * 3.2 + 0.25), 0.16); }
-else if (uPattern > 4.5) { m = step(fract(y * 1.35 + 0.1), 0.42); }
+else if (uPattern > 4.5 && uPattern < 5.5) { m = step(fract(y * 1.35 + 0.1), 0.42); }
+else if (uPattern > 5.5 && uPattern < 6.5) { float k = floor(clamp((x / uW + 1.0) * 3.5, 0.0, 6.999)); m = mod(k, 2.0); }
+else if (uPattern > 6.5) { float k = ((uTop - y) / 3.24 - 0.38) / 0.118; m = (k >= 0.0 && k < 5.0) ? 1.0 - mod(floor(k), 2.0) : 0.0; }
 col = mix(col, uStripe, m);
 float hemLine = uHem - 0.05 + 0.13 * (x / uW) * (x / uW);
 col = mix(col, uTrim, uHemOn * (1.0 - smoothstep(hemLine + 0.15, hemLine + 0.17, y)));
@@ -358,6 +385,24 @@ vec4 diffuseColor = vec4( col, opacity );`,
   let drawToken = 0;
   async function drawText(look: JerseyLook) {
     const token = ++drawToken;
+    if (look.prints) {
+      // the drawn pieces: the front as seen from the front, the back as seen from behind
+      // (the back canvas is read mirrored, so its left is the model's +x)
+      const { front, back, map } = look.prints;
+      const [fi, bi] = await Promise.all([imageOnce(front), imageOnce(back)]);
+      if (token !== drawToken) return;
+      const px = (x: number) => ((x - bb.min.x) / (bb.max.x - bb.min.x)) * TS;
+      const py = (y: number) => (1 - (y - bb.min.y) / (bb.max.y - bb.min.y)) * TS;
+      const x0 = px(-map.W), x1 = px(map.W), y0 = py(map.top), y1 = py(map.top - map.H);
+      const f = frontCanvas.getContext("2d")!, b = backCanvas.getContext("2d")!;
+      f.clearRect(0, 0, TS, TS);
+      b.clearRect(0, 0, TS, TS);
+      if (fi) f.drawImage(fi, x0, y0, x1 - x0, y1 - y0);
+      if (bi) b.drawImage(bi, TS - x1, y0, x1 - x0, y1 - y0);
+      frontTex.needsUpdate = true;
+      backTex.needsUpdate = true;
+      return;
+    }
     const fam = look.fontFamily || (FONTS.find(f => f.id === look.font)?.family ?? "Anton");
     await fontsReady(fam);
     const img = look.logo === null ? null : look.logo ? await imageOf(look.logo) : await logo();
@@ -950,9 +995,10 @@ export function buildJerseyFromModel(THREE: any, root: any, opts: { hanger?: boo
       const edges = trimEdges(look.trim);
       skin.paint(look, false); // the hem has its own material on the model
       mats.Sleeve.color.copy(lin(THREE, c.sleeve));
-      mats.Trim_Neck.color.copy(lin(THREE, edges.neck ? c.trim : c.body));
-      mats.Trim_Arm.color.copy(lin(THREE, edges.arm ? c.trim : sleeved ? c.sleeve : c.body));
-      mats.Trim_Hem.color.copy(lin(THREE, edges.hem ? c.trim : c.body));
+      const rib = look.ribs;
+      mats.Trim_Neck.color.copy(lin(THREE, rib ? rib.neck : edges.neck ? c.trim : c.body));
+      mats.Trim_Arm.color.copy(lin(THREE, rib ? rib.arm : edges.arm ? c.trim : sleeved ? c.sleeve : c.body));
+      mats.Trim_Hem.color.copy(lin(THREE, rib ? rib.hem : edges.hem ? c.trim : c.body));
       mats.Waistband.color.copy(lin(THREE, edges.neck ? c.trim : c.body)); // shorts / track pants
       mats.Hood.color.copy(lin(THREE, c.body)); // hoodie
       mats.Pocket.color.copy(lin(THREE, c.body));

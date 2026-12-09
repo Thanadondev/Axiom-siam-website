@@ -452,3 +452,26 @@ describe("the kit studio's basketball singlet, on the bib template", async () =>
     expect(json.design.kit).toMatchObject({ id: "bib", code: "BK-03" });
   }, 30_000);
 });
+
+describe("the bib designer's 3D view", () => {
+  it("gets each side's front and back on their own, as the sheet draws them, and the model's map", async () => {
+    const { BibJobService } = await import("./bib-jobs.service");
+    const { KIT } = await import("./draw");
+    const svc = new BibJobService(null as any, null as any);
+    const plain = await svc.sheet(design(), undefined);
+    expect(plain).not.toHaveProperty("pieces");
+    const r = await svc.sheet(design({ sides: [{ ...look(PURPLE), pattern: "stripes", patternColor: YELLOW }, look("#ffffff", false)] }), undefined, "M", true) as any;
+    expect(r.size).toBe("M");
+    expect(r.pieces.map).toEqual(KIT);
+    expect(r.pieces.sides).toHaveLength(2);
+    const p = piecesFor("M", "A").front;
+    const front = r.pieces.sides[0].front as string;
+    expect(front).toContain(`viewBox="0 0 ${Math.round(p.w * 100) / 100} ${Math.round(p.h * 100) / 100}"`);
+    expect(front).toContain(`fill="${PURPLE}"`);
+    expect(front).toContain(`fill="${YELLOW}"`); // the stripes and the ink
+    expect(front).not.toContain("PREVIEW"); // no sheet furniture: the piece alone
+    // side B is the white reverse, without ribs
+    expect(r.pieces.sides[1].back).toContain(`fill="#ffffff"`);
+    expect(r.pieces.sides[1].back).not.toContain(`fill="${BLACK}"`);
+  });
+});

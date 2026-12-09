@@ -103,7 +103,12 @@ export function pngSize(png: Uint8Array): { w: number; h: number } {
  * shoulder line, H from shoulder to hem. Mapped onto the piece by its width and
  * height; seen from behind the back is mirrored, as the shader's x is the body's.
  */
-const KIT = { W: 1.232, top: 1.566, H: 3.24 };
+/**
+ * The bib kit's 3D model (/models/kits/bib.glb) laid on the paper piece: its front spans x -W..W
+ * across the piece and y top..top-H down it. The 3D studio's patterns are cut through it, and the
+ * bib designer's 3D view lays the drawn pieces back on the model through it.
+ */
+export const KIT = { W: 1.232, top: 1.566, H: 3.24 };
 
 function kitPattern(p: Piece, pattern: SideLook["pattern"], mirror: boolean): Seg[][] {
   const half = p.w / 2;
