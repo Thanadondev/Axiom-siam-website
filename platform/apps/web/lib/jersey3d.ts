@@ -1015,6 +1015,13 @@ export function buildJerseyFromModel(THREE: any, root: any, opts: { hanger?: boo
 const modelCache = new Map<string, Promise<ArrayBuffer>>();
 
 /**
+ * Kits with a model of their own for the hanger (<kit>_hang.glb). The models are draped
+ * on the dress form and off it they keep its round torso; the bib's hanging model has the
+ * front fallen flat onto the back from the chest down (scripts/blender/hang_flat.py).
+ */
+const HANG_MODELS = new Set(["bib"]);
+
+/**
  * The kit's Blender model if it loads, otherwise the code-built jersey.
  * The file is fetched once per page and parsed per use, so every scene gets
  * its own materials to colour.
@@ -1024,7 +1031,7 @@ export async function loadJersey(
   kit: { id: string; cut: KitCut },
   opts: { hanger?: boolean; textureSize?: number } = {},
 ): Promise<Jersey> {
-  const url = `/models/kits/${kit.id}.glb`;
+  const url = `/models/kits/${kit.id}${opts.hanger && HANG_MODELS.has(kit.id) ? "_hang" : ""}.glb`;
   try {
     if (!THREE.GLTFLoader) throw new Error("GLTFLoader not loaded");
     let buf = modelCache.get(url);
