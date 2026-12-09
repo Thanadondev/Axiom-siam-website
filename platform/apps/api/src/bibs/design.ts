@@ -43,8 +43,18 @@ export const RosterRowSchema = z.object({
   size: z.enum(BIB_SIZES),
 });
 
+/**
+ * The factory's sublimation printers. The customer picks one before designing: each prints its
+ * own set of colours (Starjets bright to light, the Fox printers bright to deep, Fox 4-head the
+ * deepest). On the order sheet as its upper-case name, the way the print floor names its folders.
+ */
+export const PRINTERS = ["starjet4h", "starjet2h", "fox2h", "fox4h"] as const;
+export type Printer = (typeof PRINTERS)[number];
+
 export const BibDesignSchema = z.object({
   product: z.enum(["bib_r", "bib_n"]),
+  /** the printer the colours were picked for (designs from before there was a choice, and kit-studio ones, have none) */
+  printer: z.enum(PRINTERS).optional(),
   /** printed across the front */
   team: z.string().max(30).default(""),
   font: z.enum(FONT_IDS).default("block"),

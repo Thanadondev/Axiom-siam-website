@@ -3,7 +3,7 @@ import { PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { unzipSync, strFromU8 } from "fflate";
 import { parsePath, bounds, pathData } from "./path";
 import { textShape, FONT_IDS } from "./text";
-import { BibDesignSchema, LAYOUT } from "./design";
+import { BibDesignSchema, LAYOUT, PRINTERS } from "./design";
 import { drawPiece, frontNumber, edgeX, logoBox, sponsorBoxes, teamCy, FRONT_NUMBER_CLEAR } from "./draw";
 import { factoryCmyk, ink } from "./color";
 import { piecesFor, hasRibs, ribsFor, layoutFor, deriveRibs, BIB_SIZES, TEMPLATE, RIB_BAND, HEM_BAND } from "./template";
@@ -301,6 +301,12 @@ describe("design", () => {
     expect(BibDesignSchema.safeParse(design({ roster: [{ name: "X", number: "1234", size: "M" }] })).success).toBe(false);
   });
 
+  it("names the printer it was designed for, one of the factory's four; a design without one still goes", () => {
+    for (const p of PRINTERS) expect(BibDesignSchema.parse(design({ printer: p })).printer).toBe(p);
+    expect(BibDesignSchema.parse(design()).printer).toBeUndefined();
+    expect(BibDesignSchema.safeParse(design({ printer: "fox8h" })).success).toBe(false);
+  });
+
   it("draws the bands, clipped to the cut line, only on a side that has them", () => {
     const p = piecesFor("M", "A").front;
     const withRibs = drawPiece(p, "front", look("#ff0000"), art, { ribs: ribsFor("M", "front") });
@@ -332,7 +338,7 @@ describe("the job package", () => {
   });
 
   it("one CMYK print file per bib, order sheet per size, name list, design", async () => {
-    const job = await buildBibJob(design(), { ref: "AX-261111-T1", date: new Date(2026, 10, 11) });
+    const job = await buildBibJob(design({ printer: "fox2h" }), { ref: "AX-261111-T1", date: new Date(2026, 10, 11) });
     expect(job.name).toBe("AX-261111-T1 R-bib (M XXL) SAGINUMA FC");
     expect(job.counts).toEqual({ M: 2, XXL: 1 });
     expect(job.offChart).toEqual([]);
@@ -357,6 +363,8 @@ describe("the job package", () => {
     const sheet = strFromU8(unzipSync(files[`${job.name}/${job.name}.xlsx`])["xl/worksheets/sheet1.xml"]);
     expect(sheet).toContain("TAICHI");
     expect(sheet.indexOf(">SORA<")).toBeLessThan(sheet.indexOf(">TAICHI<")); // by number within a size
+    // the printer travels with the design, for the print floor
+    expect(JSON.parse(strFromU8(files[`${job.name}/${job.name}_design.json`])).design.printer).toBe("fox2h");
   }, 30_000);
 
   it("the logo goes in as an RGB picture, for Illustrator to make CMYK with the factory's settings", async () => {

@@ -206,7 +206,7 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
   const total = Object.values(counts).reduce((a, b) => a + (b ?? 0), 0);
   const bySize = (Object.keys(counts) as BibSize[]).map(z => `${SIZE_NAME[z]} ${counts[z]}`).join(" · ");
   label(`${product} x ${total} pcs  (${bySize})`, 36, { cx: W / 2, top: fy + 112 }, RED, out);
-  label(`Fabric : ${meta.fabric ?? (d.kit?.fabric ? `${d.kit.fabric === "mesh" ? "Mesh" : d.kit.fabric} full sublimation` : "Mesh full sublimation")}      Brand : ${meta.brand ?? "OEM"}      Pattern : ${TEMPLATE.code}`, 30, { cx: W / 2, top: fy + 172 }, RED, out);
+  label(`Fabric : ${meta.fabric ?? (d.kit?.fabric ? `${d.kit.fabric === "mesh" ? "Mesh" : d.kit.fabric} full sublimation` : "Mesh full sublimation")}      Brand : ${meta.brand ?? "OEM"}      Pattern : ${TEMPLATE.code}${d.printer ? `      Printer : ${d.printer.toUpperCase()}` : ""}`, 30, { cx: W / 2, top: fy + 172 }, RED, out);
 
   const ids = { n: 0 };
   const { defs, body } = svgShapes(out, ids);
