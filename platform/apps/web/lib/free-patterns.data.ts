@@ -787,5 +787,70 @@ export const PATTERN_FILES = [
     }
    }
   ]
+ },
+ {
+  "slug": "drawstring-bag",
+  "sizes": [
+   {
+    "size": "30x40",
+    "base": "Drawstring-Bag_30x40",
+    "widthMm": 709,
+    "heightMm": 990,
+    "a4Sheets": 10,
+    "kb": {
+     "pdf": 90,
+     "a4": 590,
+     "ai": 405
+    }
+   },
+   {
+    "size": "33x44",
+    "base": "Drawstring-Bag_33x44",
+    "widthMm": 709,
+    "heightMm": 1070,
+    "a4Sheets": 10,
+    "kb": {
+     "pdf": 90,
+     "a4": 591,
+     "ai": 404
+    }
+   },
+   {
+    "size": "34x40",
+    "base": "Drawstring-Bag_34x40",
+    "widthMm": 709,
+    "heightMm": 990,
+    "a4Sheets": 10,
+    "kb": {
+     "pdf": 91,
+     "a4": 591,
+     "ai": 406
+    }
+   },
+   {
+    "size": "35x45",
+    "base": "Drawstring-Bag_35x45",
+    "widthMm": 709,
+    "heightMm": 1090,
+    "a4Sheets": 13,
+    "kb": {
+     "pdf": 89,
+     "a4": 598,
+     "ai": 404
+    }
+   },
+   {
+    "size": "42x53",
+    "base": "Drawstring-Bag_42x53",
+    "widthMm": 709,
+    "heightMm": 1250,
+    "a4Sheets": 16,
+    "kb": {
+     "pdf": 88,
+     "a4": 606,
+     "ai": 402
+    }
+   }
+  ]
  }
 ] as const;

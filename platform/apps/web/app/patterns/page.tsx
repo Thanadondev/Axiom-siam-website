@@ -107,6 +107,19 @@ function PatternCard({ p, lang }: { p: PatternProduct; lang: Lang }) {
             .ai <em>Illustrator · {fileSize(s.kb.ai)}</em>
           </a>
         </div>
+        {p.examples.length > 0 && (
+          <figure className="pt-ex">
+            <figcaption>{L("ตัวอย่างงานที่โรงงานผลิตให้ทีม", "Made by the factory for teams", "工場でチーム用に製作した例")}</figcaption>
+            <div className="pt-ex-row">
+              {p.examples.map((src, i) => (
+                <a key={src} href={src} target="_blank" rel="noopener"
+                  title={L("ดูรูปใหญ่", "View larger", "拡大して見る")}>
+                  <img src={src} alt={`${L(...p.name)} — ${L("ตัวอย่างงาน", "example", "製作例")} ${i + 1}`} loading="lazy" />
+                </a>
+              ))}
+            </div>
+          </figure>
+        )}
       </div>
     </section>
   );
