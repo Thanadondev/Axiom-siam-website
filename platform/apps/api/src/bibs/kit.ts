@@ -93,6 +93,7 @@ export function kitBibDesign(s: KitSnapshot, roster: RosterRow[]): BibDesign {
     logoLeft: true,
     logoCenter: false,
     numberCenter: false,
+    numberRight: false,
     sponsors: {},
     logoTint: s.logoTint === true,
     axiomMark: s.logo === "axiom" || s.logo === undefined,

@@ -81,6 +81,8 @@ export interface Art {
   logoCenter?: boolean;
   /** the front number in the middle of the chest; the logo keeps its side and the number keeps clear of it */
   numberCenter?: boolean;
+  /** with the logo in the middle, the number on the viewer's right instead of the left */
+  numberRight?: boolean;
   /** sponsors' logos (PNG): the front's bottom corners, as you look at the front, and the row under the back number */
   sponsors?: Partial<Record<SponsorSlot, Img>>;
   show: { frontNumber: boolean; frontLogo: boolean; frontTeam: boolean; backName: boolean; backNumber: boolean };
@@ -271,7 +273,7 @@ export function middleStack(p: Piece, art: Art): { number: number; team: number;
 /** where the chest logo prints on the front piece (mm), or null when there is none */
 export function logoBox(p: Piece, art: Art): { x: number; y: number; w: number; h: number } | null {
   if (!art.show.frontLogo || !art.logo) return null;
-  const k = p.w / BASE_WIDTH, L = frontLayout(!!art.logoLeft, !!art.logoCenter), g = art.logo.scale ?? 1;
+  const k = p.w / BASE_WIDTH, L = frontLayout(!!art.logoLeft, !!art.logoCenter, !!art.numberRight), g = art.logo.scale ?? 1;
   if (stacked(art)) return middleStack(p, art).logo ?? null;
   let h = L.logo.h * k * g, w = (h * art.logo.w) / art.logo.h;
   if (w > L.logo.maxW * k * g) { w = L.logo.maxW * k * g; h = (w * art.logo.h) / art.logo.w; }
@@ -316,7 +318,7 @@ export function teamCy(p: Piece, art: Art): number {
 
 export function frontNumber(p: Piece, art: Art): TextShape | null {
   const k = p.w / BASE_WIDTH;
-  const L = frontLayout(!!art.logoLeft, !!art.logoCenter);
+  const L = frontLayout(!!art.logoLeft, !!art.logoCenter, !!art.numberRight);
   const mid = p.w / 2;
   if (art.numberCenter) {
     // in the middle of the piece: as wide as the armholes (and the logo, if it reaches down that far) leave room for
@@ -371,7 +373,7 @@ export function drawPiece(p: Piece, part: Part, look: SideLook, art: Art, opts: 
   }
 
   if (part === "front") {
-    const L = frontLayout(!!art.logoLeft, !!art.logoCenter);
+    const L = frontLayout(!!art.logoLeft, !!art.logoCenter, !!art.numberRight);
     if (art.show.frontNumber) {
       const t = frontNumber(p, art);
       if (t) out.push(...inked(t.segs, look, k));

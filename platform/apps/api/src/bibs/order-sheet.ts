@@ -134,7 +134,7 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
       // the print sizes, as on the team's sheets
       const R = x0 + p.w * s + 24;
       if (part === "front") {
-        const F = frontLayout(!!art.logoLeft, !!art.logoCenter);
+        const F = frontLayout(!!art.logoLeft, !!art.logoCenter, !!art.numberRight);
         // the note of whatever is on the viewer's left sits left of the piece, as on the team's sheets; the other's right
         const note = (text: string, it: { cx: number; top: number }, reach: number, left = it.cx < 0.5) => {
           const y = y0 + (it.top * p.h + 42 * k) * s;
@@ -145,11 +145,13 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
         const fn = art.show.frontNumber && art.number ? frontNumber(p, art) : null;
         // a number in the middle points out on the side away from the logo
         if (fn) note(`H${Math.round(fn.box.h)}mm`, { cx: (fn.box.x + fn.box.w / 2) / p.w, top: art.numberCenter ? fn.box.y / p.h : F.number.top },
-          art.numberCenter ? fn.box.w / 2 / k + 6 : art.logoLeft ? 45 : 30, art.numberCenter ? !art.logoLeft : undefined);
+          art.numberCenter ? fn.box.w / 2 / k + 6 : F.number.cx > 0.5 ? 45 : 30, art.numberCenter ? !art.logoLeft : undefined);
         const lb = logoBox(p, art);
         // a logo under the middle number: its own size and place (bigger there); else as on the team's sheets
         if (lb && art.logoCenter && art.numberCenter) note(`H${Math.round(lb.h)}mm`, { cx: 0.5, top: lb.y / p.h }, lb.w / 2 / k + 6, false);
-        else if (lb && art.logo) note(`H${Math.round(F.logo.h * k * (art.logo.scale ?? 1))}mm`, F.logo, art.logoCenter ? 62 : art.logoLeft ? 30 : 45);
+        // (a logo in the middle points out on the side away from the number beside it)
+        else if (lb && art.logo) note(`H${Math.round(F.logo.h * k * (art.logo.scale ?? 1))}mm`, F.logo, art.logoCenter ? 62 : art.logoLeft ? 30 : 45,
+          art.logoCenter ? !!art.numberRight && !art.numberCenter : undefined);
         // the sponsors: their printed size, out to their own side of the piece
         for (const sb of sponsorBoxes(p, art)) {
           const y = y0 + (sb.y + sb.h / 2) * s;

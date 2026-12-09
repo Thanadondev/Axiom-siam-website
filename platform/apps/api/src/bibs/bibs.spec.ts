@@ -180,6 +180,13 @@ describe("paths and outlined text", () => {
           expect(l.x - (b.x + b.w), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.logo * k - 0.5);
           expect(b.x - edgeX(cut, b.y, b.y + b.h, "left", p.w / 2), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
           if (number.length < 3) expect(b.h, at).toBeGreaterThan(40 * k); // three digits beside a wide logo get small: the page says so
+          // numberRight: the same on the right, as high and as big (the piece is symmetric)
+          const r = bounds(frontNumber(p, { ...a, numberRight: true })!.segs)!;
+          expect(r.x - (l.x + l.w), `${at} numberRight`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.logo * k - 0.5);
+          expect(edgeX(cut, r.y, r.y + r.h, "right", p.w / 2) - (r.x + r.w), `${at} numberRight`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
+          expect(r.y, `${at} numberRight`).toBeCloseTo(b.y, 0);
+          expect(r.h, `${at} numberRight`).toBeGreaterThan(b.h * 0.9);
+          expect(logoBox(p, { ...a, numberRight: true }), `${at} numberRight`).toEqual(l);
         }
       }
     }

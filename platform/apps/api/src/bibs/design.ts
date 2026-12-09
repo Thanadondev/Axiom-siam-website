@@ -65,6 +65,8 @@ export const BibDesignSchema = z.object({
   logoCenter: z.boolean().default(false),
   /** the front number in the middle of the chest instead of beside the logo (the logo keeps its side) */
   numberCenter: z.boolean().default(false),
+  /** with the logo in the middle of the chest, the number beside it on the viewer's right (else the left) */
+  numberRight: z.boolean().default(false),
   /** print the logo in one colour, the side's ink (the kit studio's "one colour" logo) */
   logoTint: z.boolean().default(false),
   /** with no team logo, the Axiom mark in its place (always one colour, a little smaller), as the kit studio shows it */
@@ -84,10 +86,14 @@ export type SideLook = z.infer<typeof SideLookSchema>;
 export type RosterRow = z.infer<typeof RosterRowSchema>;
 export type BibDesign = z.infer<typeof BibDesignSchema>;
 
-/** the front's layout: the logo and number swapped when the logo goes on the viewer's left; a logo in the middle leaves the number on the left */
-export function frontLayout(logoLeft: boolean, logoCenter = false) {
+/**
+ * The front's layout: the logo and number swapped when the logo goes on the viewer's left; a logo in
+ * the middle leaves the number on the left, or on the right with `numberRight` (where the swapped
+ * layout puts it)
+ */
+export function frontLayout(logoLeft: boolean, logoCenter = false, numberRight = false) {
   const F = LAYOUT.front;
-  if (logoCenter) return { ...F, logo: { ...F.logo, cx: 0.5 } };
+  if (logoCenter) return { ...F, logo: { ...F.logo, cx: 0.5 }, number: numberRight ? { ...F.number, cx: F.logo.cx } : F.number };
   return logoLeft ? { ...F, number: { ...F.number, cx: F.logo.cx }, logo: { ...F.logo, cx: F.number.cx } } : F;
 }
 
