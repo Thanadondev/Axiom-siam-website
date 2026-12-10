@@ -87,6 +87,7 @@ export function kitBibDesign(s: KitSnapshot, roster: RosterRow[]): BibDesign {
     product: b ? "bib_r" : "bib_n",
     team: "",
     font: s.font === "classic" || s.font === "thai" ? s.font : "block",
+    textScale: {},
     sides: b ? [a, b] : [a],
     show: { frontNumber: true, frontLogo: s.logo !== "none", frontTeam: false, backName: true, backNumber: true },
     roster,

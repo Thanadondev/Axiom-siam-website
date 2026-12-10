@@ -3,8 +3,8 @@ import { PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { unzipSync, strFromU8 } from "fflate";
 import { parsePath, bounds, pathData } from "./path";
 import { textShape, FONT_IDS } from "./text";
-import { BibDesignSchema, LAYOUT, PRINTERS } from "./design";
-import { drawPiece, frontNumber, edgeX, logoBox, sponsorBoxes, teamCy, FRONT_NUMBER_CLEAR } from "./draw";
+import { BibDesignSchema, LAYOUT, PRINTERS, TEXT_SCALE } from "./design";
+import { drawPiece, frontNumber, edgeX, logoBox, sponsorBoxes, teamCy, teamText, FRONT_NUMBER_CLEAR } from "./draw";
 import { factoryCmyk, ink } from "./color";
 import { piecesFor, hasRibs, ribsFor, layoutFor, deriveRibs, BIB_SIZES, TEMPLATE, RIB_BAND, HEM_BAND } from "./template";
 import { buildBibJob } from "./job";
@@ -95,7 +95,7 @@ describe("paths and outlined text", () => {
     expect(new Set(FONT_IDS.map(shape)).size).toBe(FONT_IDS.length);
   });
 
-  it("the front number keeps clear of the armhole, however many digits and whatever the font", () => {
+  it("the front number keeps clear of the armhole, however many digits and whatever the font: well clear unless it must squeeze", () => {
     for (const size of BIB_SIZES) {
       const p = piecesFor(size, "A").front!, k = p.w / TEMPLATE.sizes.M.A!.front.w, cut = parsePath(p.cut);
       for (const font of ["block", "classic", "thai"] as const) for (const logoLeft of [false, true]) {
@@ -105,7 +105,9 @@ describe("paths and outlined text", () => {
           const b = bounds(t.segs)!;
           const e = edgeX(cut, b.y, b.y + b.h, logoLeft ? "right" : "left", p.w / 2);
           const gap = logoLeft ? e - (b.x + b.w) : b.x - e;
-          expect(gap, `${size} ${font} ${number}${logoLeft ? " logoLeft" : ""}`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
+          expect(gap, `${size} ${font} ${number}${logoLeft ? " logoLeft" : ""}`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.middleEdge * k - 0.5);
+          // two digits in the block font have room to keep well clear (a "10" sat against the armhole at 45 mm)
+          if (number === "88" && font === "block") expect(gap, `${size} 88${logoLeft ? " logoLeft" : ""}`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
           // grows toward the middle, never past it
           if (logoLeft) expect(b.x).toBeGreaterThanOrEqual(p.w / 2 + FRONT_NUMBER_CLEAR.centre * k - 0.5);
           else expect(b.x + b.w).toBeLessThanOrEqual(p.w / 2 - FRONT_NUMBER_CLEAR.centre * k + 0.5);
@@ -113,11 +115,12 @@ describe("paths and outlined text", () => {
         }
       }
     }
-    // a one-digit number in the block font is where the team's sheets put it, at full height
+    // a one-digit number in the block font: at full height, at the team's sheets' height, as far from the cut line as the rest
     const m = piecesFor("M", "A").front!;
     const t = frontNumber(m, { ...art, number: "7" })!;
     expect(t.box.h).toBeCloseTo(85, 0);
-    expect(t.box.x + t.box.w / 2).toBeCloseTo(0.264 * m.w, 0);
+    expect(t.box.y).toBeCloseTo(LAYOUT.front.number.top * m.h, 0);
+    expect(t.box.x - edgeX(parsePath(m.cut), t.box.y, t.box.y + t.box.h, "left", m.w / 2)).toBeCloseTo(FRONT_NUMBER_CLEAR.edge, 0);
     // two digits in the block font still fit at full height: they move in, not shrink
     expect(frontNumber(m, { ...art, number: "88" })!.box.h).toBeCloseTo(85, 0);
   });
@@ -132,8 +135,8 @@ describe("paths and outlined text", () => {
         const b = bounds(frontNumber(p, a)!.segs)!, at = `${size} ${font} ${number}${logoLeft ? " logoLeft" : ""}`;
         expect(b.x + b.w / 2, at).toBeCloseTo(p.w / 2, 0);
         expect(b.y + b.h / 2, at).toBeCloseTo(p.h / 2, 0);
-        expect(b.x - edgeX(cut, b.y, b.y + b.h, "left", p.w / 2), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
-        expect(edgeX(cut, b.y, b.y + b.h, "right", p.w / 2) - (b.x + b.w), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
+        expect(b.x - edgeX(cut, b.y, b.y + b.h, "left", p.w / 2), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.middleEdge * k - 0.5);
+        expect(edgeX(cut, b.y, b.y + b.h, "right", p.w / 2) - (b.x + b.w), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.middleEdge * k - 0.5);
         // the logo: above it, or beside it with room to spare
         const l = logoBox(p, a)!;
         const below = b.y - (l.y + l.h), gap = logoLeft ? b.x - (l.x + l.w) : l.x - (b.x + b.w);
@@ -178,12 +181,12 @@ describe("paths and outlined text", () => {
         } else {
           // on the left, clear of the logo and the armhole
           expect(l.x - (b.x + b.w), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.logo * k - 0.5);
-          expect(b.x - edgeX(cut, b.y, b.y + b.h, "left", p.w / 2), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
+          expect(b.x - edgeX(cut, b.y, b.y + b.h, "left", p.w / 2), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.middleEdge * k - 0.5);
           if (number.length < 3) expect(b.h, at).toBeGreaterThan(40 * k); // three digits beside a wide logo get small: the page says so
           // numberRight: the same on the right, as high and as big (the piece is symmetric)
           const r = bounds(frontNumber(p, { ...a, numberRight: true })!.segs)!;
           expect(r.x - (l.x + l.w), `${at} numberRight`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.logo * k - 0.5);
-          expect(edgeX(cut, r.y, r.y + r.h, "right", p.w / 2) - (r.x + r.w), `${at} numberRight`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
+          expect(edgeX(cut, r.y, r.y + r.h, "right", p.w / 2) - (r.x + r.w), `${at} numberRight`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.middleEdge * k - 0.5);
           expect(r.y, `${at} numberRight`).toBeCloseTo(b.y, 0);
           expect(r.h, `${at} numberRight`).toBeGreaterThan(b.h * 0.9);
           expect(logoBox(p, { ...a, numberRight: true }), `${at} numberRight`).toEqual(l);
@@ -216,6 +219,53 @@ describe("paths and outlined text", () => {
       expect(drawPiece(p, "front", look("#ffffff"), one).filter(s => s.kind === "image")).toHaveLength(1);
       expect(drawPiece(piecesFor(size, "A").back!, "back", look("#ffffff"), one).filter(s => s.kind === "image")).toHaveLength(0);
     }
+  });
+
+  it("the lettering made bigger or smaller, within TEXT_SCALE, still clears the armholes, the logo, the sponsors and each other", () => {
+    const logo = { png: new Uint8Array(0), w: 1300, h: 1000 }, sp = { png: new Uint8Array(0), w: 3000, h: 1000 };
+    const ends = (i: keyof typeof TEXT_SCALE) => [TEXT_SCALE[i].min, TEXT_SCALE[i].max];
+    const ink = (shapes: ReturnType<typeof drawPiece>) => shapes.filter(x => x.kind === "path" && x.fill === YELLOW);
+    for (const size of BIB_SIZES) {
+      const [f, bk] = [piecesFor(size, "A").front!, piecesFor(size, "A").back!];
+      const k = f.w / TEMPLATE.sizes.M.A!.front.w, cut = parsePath(f.cut), bcut = parsePath(bk.cut);
+      for (const team of ends("team")) for (const frontNum of ends("frontNumber")) for (const [logoCenter, numberCenter] of [[false, false], [false, true], [true, false], [true, true]]) for (const number of ["7", "188"]) {
+        const a = { ...art, number, team: "SAGINUMA FC", logo, logoCenter, numberCenter, textScale: { team, frontNumber: frontNum }, sponsors: { left: sp, right: sp } };
+        const at = `${size} team ${team} number ${frontNum} ${number}${logoCenter ? " logoCenter" : ""}${numberCenter ? " numberCenter" : ""}`;
+        const n = bounds(frontNumber(f, a)!.segs)!;
+        const t = bounds(teamText(f, a)!.segs)!;
+        // the size asked for, unless the number has to get narrower to fit
+        if (number === "7") expect(n.h, at).toBeCloseTo(85 * frontNum * k, 0);
+        const apart = (b: { x: number; y: number; w: number; h: number }) => Math.max(b.x - (t.x + t.w), t.x - (b.x + b.w), b.y - (t.y + t.h), t.y - (b.y + b.h));
+        expect(apart(n), at).toBeGreaterThanOrEqual(10 * k);
+        const l = logoBox(f, a)!;
+        expect(apart(l), at).toBeGreaterThanOrEqual(10 * k);
+        for (const b of sponsorBoxes(f, a)) expect(apart(b), at).toBeGreaterThanOrEqual(10 * k);
+        expect(t.y - f.neckDepth, at).toBeGreaterThanOrEqual(5 * k);
+        expect(t.x - edgeX(cut, t.y, t.y + t.h, "left", f.w / 2), at).toBeGreaterThanOrEqual(20 * k);
+        expect(edgeX(cut, t.y, t.y + t.h, "right", f.w / 2) - (t.x + t.w), at).toBeGreaterThanOrEqual(20 * k);
+      }
+      for (const backName of ends("backName")) for (const backNumber of ends("backNumber")) {
+        const a = { ...art, name: "WATANABE", number: "88", textScale: { backName, backNumber }, sponsors: { backLeft: sp, backCenter: sp, backRight: sp } };
+        const at = `${size} name ${backName} number ${backNumber}`;
+        const name = bounds(ink(drawPiece(bk, "back", look("#ffffff", false), { ...a, show: { ...art.show, backNumber: false } })).flatMap(x => x.kind === "path" ? x.segs : []))!;
+        const num = bounds(ink(drawPiece(bk, "back", look("#ffffff", false), { ...a, show: { ...art.show, backName: false } })).flatMap(x => x.kind === "path" ? x.segs : []))!;
+        expect(num.h, at).toBeCloseTo(200 * backNumber * k, 0);
+        expect(num.y - (name.y + name.h), at).toBeGreaterThanOrEqual(15 * k);
+        expect(name.y - bk.neckDepth, at).toBeGreaterThanOrEqual(5 * k);
+        for (const b of sponsorBoxes(bk, a, "back")) {
+          expect(b.y - (num.y + num.h), at).toBeGreaterThanOrEqual(15 * k);
+          expect(bk.h - (b.y + b.h), at).toBeGreaterThanOrEqual(HEM_BAND + 10);
+        }
+        for (const b of [name, num]) {
+          expect(b.x - edgeX(bcut, b.y, b.y + b.h, "left", bk.w / 2), at).toBeGreaterThanOrEqual(20 * k);
+          expect(edgeX(bcut, b.y, b.y + b.h, "right", bk.w / 2) - (b.x + b.w), at).toBeGreaterThanOrEqual(20 * k);
+        }
+      }
+    }
+    // the design takes sizes inside TEXT_SCALE only
+    expect(BibDesignSchema.parse(design({ textScale: { team: 1.2, backNumber: 0.8 } })).textScale).toEqual({ team: 1.2, backNumber: 0.8 });
+    expect(BibDesignSchema.parse(design()).textScale).toEqual({});
+    expect(BibDesignSchema.safeParse(design({ textScale: { frontNumber: 2 } })).success).toBe(false);
   });
 
   it("sponsors on the back sit in a row under the number: inside the piece, apart, clear of the number and the hem band", () => {

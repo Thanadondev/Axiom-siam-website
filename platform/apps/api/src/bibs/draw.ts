@@ -1,4 +1,4 @@
-import { frontLayout, LAYOUT, type SideLook, type SponsorSlot } from "./design";
+import { frontLayout, LAYOUT, type SideLook, type SponsorSlot, type TextItem, type TextScale } from "./design";
 import { mapPath, parsePath, type Seg } from "./path";
 import { BASE_WIDTH, type Part, type Piece, type Rib } from "./template";
 import { textShape, type FontRef, type TextShape } from "./text";
@@ -86,7 +86,15 @@ export interface Art {
   /** sponsors' logos (PNG): the front's bottom corners, as you look at the front, and the row under the back number */
   sponsors?: Partial<Record<SponsorSlot, Img>>;
   show: { frontNumber: boolean; frontLogo: boolean; frontTeam: boolean; backName: boolean; backNumber: boolean };
+  /** the lettering bigger or smaller than usual (1 when not given) */
+  textScale?: TextScale;
 }
+
+/** the share of its usual size the customer gave this lettering */
+export const scaleOf = (art: Pick<Art, "textScale">, item: TextItem) => art.textScale?.[item] ?? 1;
+
+/** gap (mm on M) kept between the front number or logo on the chest and the team name under it, when a big one pushes the name down */
+const TEAM_UNDER_NUMBER = 11;
 
 /** the template's cut line: K50 */
 export const CUT_COLOR = "#939598";
@@ -228,9 +236,13 @@ export function edgeX(cut: Seg[], y0: number, y1: number, side: "left" | "right"
  * number sits where the team's sheets put it; a wider one (two or three digits,
  * a broad font) moves toward the middle, and only if it still doesn't fit is it
  * made smaller. Before, a two-digit number in the classic or Thai font ran into
- * the cut line.
+ * the cut line. `edge` was 45 mm until 2026-12: with the rib band inside the cut
+ * line and the armhole wrapping round to the side, a "10" on the 3D bib sat against
+ * the armhole, so a number to one side now keeps 75 mm (a wide one squeezed beside a
+ * logo may go back to 45 before it shrinks); one in the middle (`middleEdge`) is far
+ * from the armholes and keeps 45.
  */
-export const FRONT_NUMBER_CLEAR = { edge: 45, centre: 15, logo: 12 };
+export const FRONT_NUMBER_CLEAR = { edge: 75, middleEdge: 45, centre: 15, logo: 12 };
 
 /** the logo's printed size (mm) fitted in a box of h × maxW on M (its own scale applied) */
 function logoSize(k: number, logo: NonNullable<Art["logo"]>, box: { h: number; maxW: number }) {
@@ -252,10 +264,11 @@ const stacked = (art: Art) => !!art.logoCenter && !!art.numberCenter;
  */
 export function middleStack(p: Piece, art: Art): { number: number; team: number; logo?: { x: number; y: number; w: number; h: number } } {
   const k = p.w / BASE_WIDTH, F = LAYOUT.front, S = F.stack, M = F.middle, mid = p.w / 2;
+  const nh = M.h * scaleOf(art, "frontNumber"), th = F.team.h * scaleOf(art, "team");
   const number = S.numberCy * p.h;
-  const team = number - (M.h / 2 + S.gap + F.team.h / 2) * k;
+  const team = number - (nh / 2 + S.gap + th / 2) * k;
   if (!art.show.frontLogo || !art.logo) return { number, team };
-  const top = number + (M.h / 2 + S.gap) * k, floor = p.h - S.floor * k, gap = S.clear * k;
+  const top = number + (nh / 2 + S.gap) * k, floor = p.h - S.floor * k, gap = S.clear * k;
   const full = logoSize(k, art.logo, S.logo);
   const sized = (w: number, h: number) => { const s = Math.min(1, w / full.w, h / full.h); return { w: full.w * s, h: full.h * s }; };
   const sp = sponsorBoxes(p, art);
@@ -291,7 +304,7 @@ export function sponsorBoxes(p: Piece, art: Art, part: Part = "front"): { slot: 
   const F = LAYOUT.front.sponsor, B = LAYOUT.back.sponsor, N = LAYOUT.back.number;
   const row: { box: { h: number; maxW: number }; cy: number; at: [SponsorSlot, number][] } = part === "front"
     ? { box: F, cy: p.h - (F.bottom + F.h / 2) * k, at: [["left", F.cx], ["right", 1 - F.cx]] }
-    : { box: B, cy: N.top * p.h + (N.h + B.gap + B.h / 2) * k, at: [["backLeft", B.cx], ["backCenter", 0.5], ["backRight", 1 - B.cx]] };
+    : { box: B, cy: N.top * p.h + (N.h * scaleOf(art, "backNumber") + B.gap + B.h / 2) * k, at: [["backLeft", B.cx], ["backCenter", 0.5], ["backRight", 1 - B.cx]] };
   const out: ReturnType<typeof sponsorBoxes> = [];
   for (const [slot, cx] of row.at) {
     const img = art.sponsors?.[slot];
@@ -311,9 +324,28 @@ export function middleNumberCy(p: Piece, art: Art): number {
 /** the team name's centre height (mm): under the number when the number is in the middle (above it when the logo is in the middle too), else the middle */
 export function teamCy(p: Piece, art: Art): number {
   const k = p.w / BASE_WIDTH, F = LAYOUT.front, M = F.middle;
+  const nh = scaleOf(art, "frontNumber"), th = F.team.h * scaleOf(art, "team");
   if (stacked(art)) return middleStack(p, art).team;
-  if (art.numberCenter && art.show.frontNumber && art.number.trim()) return middleNumberCy(p, art) + (M.h / 2 + M.teamGap + F.team.h / 2) * k;
-  return F.team.cy * p.h;
+  const numbered = art.show.frontNumber && !!art.number.trim();
+  if (art.numberCenter && numbered) return middleNumberCy(p, art) + (M.h * nh / 2 + M.teamGap + th / 2) * k;
+  // a number or a logo up on the chest that reaches down toward a big name: the name moves down under them
+  const lb = logoBox(p, art);
+  const bottom = Math.max(numbered ? F.number.top * p.h + F.number.h * nh * k : -Infinity, lb ? lb.y + lb.h : -Infinity);
+  return Math.max(F.team.cy * p.h, bottom + (TEAM_UNDER_NUMBER + th / 2) * k);
+}
+
+/** the team name keeps this far (mm on M) from the armholes: a big one high on the chest gets narrower */
+const TEAM_EDGE = 25;
+
+/** the team name as it prints on the front: its size, at teamCy, no closer to the armholes than TEAM_EDGE */
+export function teamText(p: Piece, art: Art): TextShape | null {
+  const k = p.w / BASE_WIDTH, L = LAYOUT.front, g = scaleOf(art, "team"), mid = p.w / 2;
+  const at = { cx: L.team.cx * p.w, cy: teamCy(p, art) }, fit = { w: L.team.w * g * k, h: L.team.h * g * k };
+  const t = textShape(art.team, art.font, fit, at);
+  if (!t) return null;
+  const cut = parsePath(p.cut);
+  const room = 2 * (Math.min(mid - edgeX(cut, t.box.y, t.box.y + t.box.h, "left", mid), edgeX(cut, t.box.y, t.box.y + t.box.h, "right", mid) - mid) - TEAM_EDGE * k);
+  return Number.isFinite(room) && t.box.w > room ? textShape(art.team, art.font, { ...fit, w: room }, at) : t;
 }
 
 export function frontNumber(p: Piece, art: Art): TextShape | null {
@@ -324,22 +356,24 @@ export function frontNumber(p: Piece, art: Art): TextShape | null {
     // in the middle of the piece: as wide as the armholes (and the logo, if it reaches down that far) leave room for
     const M = LAYOUT.front.middle;
     const at = { cx: mid, cy: middleNumberCy(p, art) };
-    let t = textShape(art.number, art.font, { h: M.h * k }, at);
+    const nh = M.h * scaleOf(art, "frontNumber") * k;
+    let t = textShape(art.number, art.font, { h: nh }, at);
     if (!t) return null;
     const cut = parsePath(p.cut);
-    let lo = edgeX(cut, t.box.y, t.box.y + t.box.h, "left", mid) + FRONT_NUMBER_CLEAR.edge * k;
-    let hi = edgeX(cut, t.box.y, t.box.y + t.box.h, "right", mid) - FRONT_NUMBER_CLEAR.edge * k;
+    let lo = edgeX(cut, t.box.y, t.box.y + t.box.h, "left", mid) + FRONT_NUMBER_CLEAR.middleEdge * k;
+    let hi = edgeX(cut, t.box.y, t.box.y + t.box.h, "right", mid) - FRONT_NUMBER_CLEAR.middleEdge * k;
     const lb = logoBox(p, art);
     if (lb && lb.y < t.box.y + t.box.h && lb.y + lb.h > t.box.y) {
       if (lb.x + lb.w / 2 > mid) hi = Math.min(hi, lb.x - FRONT_NUMBER_CLEAR.logo * k);
       else lo = Math.max(lo, lb.x + lb.w + FRONT_NUMBER_CLEAR.logo * k);
     }
     const room = 2 * Math.min(mid - lo, hi - mid);
-    if (Number.isFinite(room) && t.box.w > room) t = textShape(art.number, art.font, { h: M.h * k, maxW: room }, at)!;
+    if (Number.isFinite(room) && t.box.w > room) t = textShape(art.number, art.font, { h: nh, maxW: room }, at)!;
     return t;
   }
   const at = { cx: L.number.cx * p.w, top: L.number.top * p.h };
-  let t = textShape(art.number, art.font, { h: L.number.h * k }, at);
+  const nh = L.number.h * scaleOf(art, "frontNumber") * k;
+  let t = textShape(art.number, art.font, { h: nh }, at);
   if (!t) return null;
   const onLeft = L.number.cx < 0.5;
   const e = edgeX(parsePath(p.cut), t.box.y, t.box.y + t.box.h, onLeft ? "left" : "right", mid);
@@ -352,7 +386,13 @@ export function frontNumber(p: Piece, art: Art): TextShape | null {
     if (onLeft) hi = Math.min(hi, lb.x - FRONT_NUMBER_CLEAR.logo * k);
     else lo = Math.max(lo, lb.x + lb.w + FRONT_NUMBER_CLEAR.logo * k);
   }
-  if (t.box.w > hi - lo) t = textShape(art.number, art.font, { h: L.number.h * k, maxW: hi - lo }, at)!;
+  // squeezed (beside a logo in the middle): it may go back toward the armhole as far as it needs, down to
+  // middleEdge, before it is made smaller
+  if (t.box.w > hi - lo) {
+    const near = onLeft ? e + FRONT_NUMBER_CLEAR.middleEdge * k : e - FRONT_NUMBER_CLEAR.middleEdge * k;
+    if (onLeft) lo = Math.max(near, hi - t.box.w); else hi = Math.min(near, lo + t.box.w);
+  }
+  if (t.box.w > hi - lo) t = textShape(art.number, art.font, { h: nh, maxW: hi - lo }, at)!;
   const x = Math.min(Math.max(t.box.x, lo), hi - t.box.w);
   return x === t.box.x ? t : { segs: mapPath(t.segs, 1, x - t.box.x, 0), box: { ...t.box, x } };
 }
@@ -373,7 +413,6 @@ export function drawPiece(p: Piece, part: Part, look: SideLook, art: Art, opts: 
   }
 
   if (part === "front") {
-    const L = frontLayout(!!art.logoLeft, !!art.logoCenter, !!art.numberRight);
     if (art.show.frontNumber) {
       const t = frontNumber(p, art);
       if (t) out.push(...inked(t.segs, look, k));
@@ -381,17 +420,17 @@ export function drawPiece(p: Piece, part: Part, look: SideLook, art: Art, opts: 
     const lb = logoBox(p, art);
     if (lb && art.logo) out.push({ kind: "image", png: art.logo.png, ...lb, ...(art.logo.tint ? { tint: look.ink } : {}) });
     if (art.show.frontTeam) {
-      const t = textShape(art.team, art.font, { w: L.team.w * k, h: L.team.h * k }, { cx: L.team.cx * p.w, cy: teamCy(p, art) });
+      const t = teamText(p, art);
       if (t) out.push(...inked(t.segs, look, k));
     }
   } else {
     const L = LAYOUT.back;
     if (art.show.backName) {
-      const t = textShape(art.name, art.font, { h: L.name.h * k, maxW: L.name.maxW * k }, { cx: L.name.cx * p.w, top: L.name.top * p.h });
+      const t = textShape(art.name, art.font, { h: L.name.h * scaleOf(art, "backName") * k, maxW: L.name.maxW * k }, { cx: L.name.cx * p.w, top: L.name.top * p.h });
       if (t) out.push(...inked(t.segs, look, k));
     }
     if (art.show.backNumber) {
-      const t = textShape(art.number, art.font, { h: L.number.h * k, maxW: L.number.maxW * k }, { cx: L.number.cx * p.w, top: L.number.top * p.h }, 2);
+      const t = textShape(art.number, art.font, { h: L.number.h * scaleOf(art, "backNumber") * k, maxW: L.number.maxW * k }, { cx: L.number.cx * p.w, top: L.number.top * p.h }, 2);
       if (t) out.push(...inked(t.segs, look, k));
     }
   }

@@ -68,7 +68,7 @@ const bySize = (roster: RosterRow[]) => {
 };
 
 const artFor = (d: BibDesign, r: RosterRow, logo?: Art["logo"], font?: FontRef, sponsors?: Art["sponsors"]): Art => ({
-  font: font ?? d.font, team: d.team, name: r.name, number: r.number, logo, show: d.show, logoLeft: d.logoLeft, logoCenter: d.logoCenter, numberCenter: d.numberCenter, numberRight: d.numberRight, sponsors,
+  font: font ?? d.font, team: d.team, name: r.name, number: r.number, logo, show: d.show, textScale: d.textScale, logoLeft: d.logoLeft, logoCenter: d.logoCenter, numberCenter: d.numberCenter, numberRight: d.numberRight, sponsors,
 });
 
 /** one bib's print file */

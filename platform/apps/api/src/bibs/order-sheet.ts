@@ -1,6 +1,6 @@
 import { Resvg } from "@resvg/resvg-js";
 import * as jpeg from "jpeg-js";
-import { drawPiece, frontNumber, logoBox, moveShapes, sponsorBoxes, teamCy, type Art, type Shape } from "./draw";
+import { drawPiece, frontNumber, logoBox, moveShapes, scaleOf, sponsorBoxes, teamCy, type Art, type Shape } from "./draw";
 import { frontLayout, LAYOUT, type BibDesign, type SideLook } from "./design";
 import { parsePath, pathData, type Seg } from "./path";
 import { BASE_WIDTH, piecesFor, ribsFor, SIZE_NAME, TEMPLATE, type BibSize, type Part } from "./template";
@@ -158,13 +158,15 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
           callout(out, `${Math.round(sb.w)}x${Math.round(sb.h)}mm`, { x: x0 + (sb.slot === "left" ? sb.x : sb.x + sb.w) * s, y }, { x: sb.slot === "left" ? x0 - 24 : R, y });
         }
         const tcy = teamCy(p, art);
-        if (art.show.frontTeam && d.team) callout(out, `W${Math.round(F.team.w * k)}mm`, { x: x0 + (0.5 * p.w + 165 * k) * s, y: y0 + tcy * s }, { x: R + 30, y: y0 + tcy * s + 50 * k * s });
+        const tg = scaleOf(art, "team");
+        if (art.show.frontTeam && d.team) callout(out, `W${Math.round(F.team.w * tg * k)}mm`, { x: x0 + (0.5 * p.w + 165 * tg * k) * s, y: y0 + tcy * s }, { x: R + 30, y: y0 + tcy * s + 50 * k * s });
       } else {
         const B = LAYOUT.back;
-        if (art.show.backName && art.name) callout(out, `H${Math.round(B.name.h * k)}mm`, { x: x0 + (0.5 * p.w + 120 * k) * s, y: y0 + (B.name.top * p.h + 17 * k) * s }, { x: R, y: y0 + (B.name.top * p.h + 17 * k) * s });
+        const ng = scaleOf(art, "backName"), bg = scaleOf(art, "backNumber");
+        if (art.show.backName && art.name) callout(out, `H${Math.round(B.name.h * ng * k)}mm`, { x: x0 + (0.5 * p.w + 120 * k) * s, y: y0 + (B.name.top * p.h + 17 * ng * k) * s }, { x: R, y: y0 + (B.name.top * p.h + 17 * ng * k) * s });
         // the sponsors under the number: each one's printed size under it (leaders out to the side would cross the others)
         for (const sb of sponsorBoxes(p, art, "back")) label(`${Math.round(sb.w)}x${Math.round(sb.h)}mm`, 15, { cx: x0 + (sb.x + sb.w / 2) * s, top: y0 + (sb.y + sb.h) * s + 8 }, GREEN, out);
-        if (art.show.backNumber && art.number) callout(out, `H${Math.round(B.number.h * k)}mm`, { x: x0 + (0.5 * p.w + 120 * k) * s, y: y0 + (B.number.top * p.h + 100 * k) * s }, { x: R, y: y0 + (B.number.top * p.h + 100 * k) * s });
+        if (art.show.backNumber && art.number) callout(out, `H${Math.round(B.number.h * bg * k)}mm`, { x: x0 + (0.5 * p.w + 120 * bg * k) * s, y: y0 + (B.number.top * p.h + 100 * bg * k) * s }, { x: R, y: y0 + (B.number.top * p.h + 100 * bg * k) * s });
       }
     });
   });
@@ -174,11 +176,14 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
     const look = d.sides[row];
     const rx = W - 305, ry = top + row * rowH + (row ? pieceH * 0.1 : pieceH * 0.62);
     const title = reversible ? `RIB COLOUR (${row ? "REVERSE" : "FRONT SIDE"})` : "RIB COLOUR";
+    // which printer's chart this side's colours were picked from, under its box
+    const from = (boxH: number) => d.printer && label(`${reversible ? `Side ${side} colours` : "Colours"} : ${d.printer.toUpperCase()} chart`, 14, { cx: rx + 145, top: ry + boxH + 10 }, RED, out);
     if (!look.rib) {
       out.push({ kind: "path", segs: box(rx, ry, 290, 84), stroke: RED, width: 3, fill: "#ffffff" });
       out.push({ kind: "path", segs: box(rx, ry, 290, 36), fill: RED });
       label(title, 16, { cx: rx + 145, cy: ry + 18 }, "#ffffff", out);
       label("No rib bands", 18, { x: rx + 18, cy: ry + 60 }, INK, out);
+      from(84);
       return;
     }
     const rib = look.rib;
@@ -191,6 +196,7 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
       label(z === "neck" ? "Neck" : z === "arm" ? "Sleeves" : "Hem", 18, { x: rx + 76, top: y + 2 }, INK, out);
       label(rib[z] === look.body ? "Same as body" : inkText(rib[z]), 13, { x: rx + 72, top: y + 26 }, MUTE, out);
     });
+    from(230);
   });
 
   // ---- footer

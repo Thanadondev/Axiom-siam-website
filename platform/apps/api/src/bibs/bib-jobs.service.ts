@@ -147,7 +147,7 @@ export class BibJobService {
     const logo = logoArt(d, png);
     // the team's own font, as the print files will set it (or the note saying it couldn't be read)
     const tf = teamFont(d, await this.font(d.fontUrl));
-    const art: Art = { font: tf.font ?? d.font, team: d.team, name: row.name, number: row.number, logo, show: d.show, logoLeft: d.logoLeft, logoCenter: d.logoCenter, numberCenter: d.numberCenter, numberRight: d.numberRight, sponsors: sponsorArt(await this.sponsors(d), PREVIEW_LOGO_PX) };
+    const art: Art = { font: tf.font ?? d.font, team: d.team, name: row.name, number: row.number, logo, show: d.show, textScale: d.textScale, logoLeft: d.logoLeft, logoCenter: d.logoCenter, numberCenter: d.numberCenter, numberRight: d.numberRight, sponsors: sponsorArt(await this.sponsors(d), PREVIEW_LOGO_PX) };
     const { svg } = orderSheetSvg(d, art, z, counts, { ref: "PREVIEW", date: new Date(), ...(tf.note ? { notes: [tf.note] } : {}) });
     const sheet = { svg, size: z, sizes: BIB_SIZES.filter(s => counts[s]) };
     if (!pieces) return sheet;

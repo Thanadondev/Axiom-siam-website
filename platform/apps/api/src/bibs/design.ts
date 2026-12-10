@@ -51,6 +51,20 @@ export const RosterRowSchema = z.object({
 export const PRINTERS = ["starjet4h", "starjet2h", "fox2h", "fox4h"] as const;
 export type Printer = (typeof PRINTERS)[number];
 
+/**
+ * How much bigger or smaller than the usual size the customer wants the lettering (1 = as LAYOUT has
+ * it). Bounded so each still clears what's around it: a bigger front number pushes the team name
+ * down, a bigger back number pushes the sponsors' row down.
+ */
+export const TEXT_SCALE = {
+  team: { min: 0.6, max: 1.3 },
+  frontNumber: { min: 0.7, max: 1.25 },
+  backName: { min: 0.7, max: 1.4 },
+  backNumber: { min: 0.7, max: 1.2 },
+} as const;
+export type TextItem = keyof typeof TEXT_SCALE;
+export type TextScale = Partial<Record<TextItem, number>>;
+
 export const BibDesignSchema = z.object({
   product: z.enum(["bib_r", "bib_n"]),
   /** the printer the colours were picked for (designs from before there was a choice, and kit-studio ones, have none) */
@@ -58,6 +72,8 @@ export const BibDesignSchema = z.object({
   /** printed across the front */
   team: z.string().max(30).default(""),
   font: z.enum(FONT_IDS).default("block"),
+  /** the lettering's size, each a share of its usual size (TEXT_SCALE) */
+  textScale: z.object(Object.fromEntries(Object.entries(TEXT_SCALE).map(([k, r]) => [k, z.number().min(r.min).max(r.max).optional()])) as Record<TextItem, z.ZodOptional<z.ZodNumber>>).default({}),
   /** side A, and for a reversible bib the reverse (side B) */
   sides: z.array(SideLookSchema).min(1).max(2),
   /** where the pieces carry what */
