@@ -66,6 +66,17 @@ const TEAM_FONT_ACCEPT = ".ttf,.otf,.woff";
 type FontId = (typeof FONTS)[number]["id"];
 const SHOW = ["frontNumber", "frontLogo", "frontTeam", "backName", "backNumber"] as const;
 type Show = Record<(typeof SHOW)[number], boolean>;
+/**
+ * The lettering's sizes the customer can change: its usual height on an M bib (mm) and how far it
+ * may go either way, as a share of that (the API's TEXT_SCALE, design.ts)
+ */
+const TEXT_SIZE = {
+  frontNumber: { item: "frontNumber", mm: 85, min: 0.7, max: 1.25 },
+  frontTeam: { item: "team", mm: 50, min: 0.6, max: 1.3 },
+  backName: { item: "backName", mm: 35, min: 0.7, max: 1.4 },
+  backNumber: { item: "backNumber", mm: 200, min: 0.7, max: 1.2 },
+} as const;
+type TextItem = (typeof TEXT_SIZE)[keyof typeof TEXT_SIZE]["item"];
 /** where the chest logo / the front number goes, as you look at the front */
 type Pos = "left" | "center" | "right";
 
@@ -99,6 +110,13 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   const [fontErr, setFontErr] = useState("");
   const fontInput = useRef<HTMLInputElement>(null);
   const [show, setShow] = useState<Show>({ frontNumber: true, frontLogo: true, frontTeam: true, backName: true, backNumber: true });
+  // the lettering bigger or smaller than usual: a share of its usual size (1, not sent, when unchanged)
+  const [textScale, setTextScale] = useState<Partial<Record<TextItem, number>>>({});
+  const scaleText = (item: TextItem, v: number) => setTextScale(t => {
+    const n = { ...t };
+    if (Math.abs(v - 1) < 1e-4) delete n[item]; else n[item] = Math.round(v * 1e4) / 1e4;
+    return n;
+  });
   // the chest logo and the front number: left, middle or right as you look at the front. They never
   // share a side: putting one where the other is moves the other across (both in the middle stack up)
   const [logoPos, setLogoPos] = useState<Pos>("right");
@@ -160,13 +178,13 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   const used = product === "bib_r" ? sides : [sides[0]];
 
   const design = useMemo(() => ({
-    product, ...(printer ? { printer } : {}), team: team.trim(), font, show, logoLeft, logoCenter, numberCenter, numberRight,
+    product, ...(printer ? { printer } : {}), team: team.trim(), font, show, textScale, logoLeft, logoCenter, numberCenter, numberRight,
     sponsors: Object.fromEntries(Object.entries(sponsors).map(([k, v]) => [k, v!.url])),
     ...(teamFont ? { fontUrl: teamFont.url } : {}),
     sides: used.map(sideOut),
     // the preview draws a sample bib until there's a list
     roster: roster.rows.length ? roster.rows : [{ name: "NAME", number: "10", size: "M" as BibSize }],
-  }), [product, team, font, teamFont, show, logoLeft, logoCenter, numberCenter, numberRight, sponsors, used, roster, printer]);
+  }), [product, team, font, teamFont, show, textScale, logoLeft, logoCenter, numberCenter, numberRight, sponsors, used, roster, printer]);
 
   // another printer, another chart: a colour it doesn't print moves to its nearest one
   const palette = usePalette(paletteOf(printer));
@@ -375,6 +393,14 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   // side B gone (made an N-bib): back to the start
   const at = Math.max(0, steps.findIndex(x => x.id === step)), now = steps[at].id;
   const prev = steps[at - 1], next = steps[at + 1];
+  // which printer's chart the colours come from, over every set of colour pickers
+  const sourceLine = printer && (
+    <p className="bd-source">
+      {L(`สีจากชาร์ตเครื่อง ${printerById(printer).name}`, `Colours from the ${printerById(printer).name} chart`, `${printerById(printer).name} のカラーチャートの色`)}
+      <button type="button" className="dlink" onClick={() => setChartOf(printer)}>{L("ดูชาร์ต", "View chart", "チャートを見る")}</button>
+      <button type="button" className="dlink" onClick={() => go("printer")}>{L("เปลี่ยนเครื่อง", "Change printer", "プリンターを変更")}</button>
+    </p>
+  );
   return shell(
     <PaletteSource.Provider value={paletteOf(printer)}>
       <Link href="/account" className="asub" style={{ display: "inline-block", marginBottom: 12 }}>{L("← กลับไปบัญชีของฉัน", "← Back to my account", "← マイアカウントへ戻る")}</Link>
@@ -482,20 +508,43 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
                 </p>
               )}
               {fontErr && <p className="ou-warn">⚠ {fontErr}</p>}
-              <span className="flabel">{L("พิมพ์อะไรบ้าง", "What's printed", "プリント内容")}</span>
-              <div className="bd-checks">
-                {SHOW.map(k => (
-                  <label key={k}><input type="checkbox" checked={show[k]} onChange={e => setShow(s => ({ ...s, [k]: e.target.checked }))} />{" "}
-                    {{
-                      frontNumber: L("เบอร์ด้านหน้า (85 มม.)", "Front number (85 mm)", "前面の番号（85mm）"),
-                      frontLogo: L("โลโก้ด้านหน้า (85 มม.)", "Front logo (85 mm)", "前面のロゴ（85mm）"),
-                      frontTeam: L("ชื่อทีมด้านหน้า", "Team name on the front", "前面のチーム名"),
-                      backName: L("ชื่อด้านหลัง (35 มม.)", "Name on the back (35 mm)", "背面の名前（35mm）"),
-                      backNumber: L("เบอร์ด้านหลัง (200 มม.)", "Back number (200 mm)", "背番号（200mm）"),
-                    }[k]}
-                  </label>
-                ))}
+              <span className="flabel">{L("พิมพ์อะไรบ้าง และขนาด", "What's printed, and how big", "プリント内容とサイズ")}</span>
+              <div className="bd-sizes">
+                {SHOW.map(k => {
+                  const name = {
+                    frontNumber: L("เบอร์ด้านหน้า", "Front number", "前面の番号"),
+                    frontLogo: L("โลโก้ด้านหน้า", "Front logo", "前面のロゴ"),
+                    frontTeam: L("ชื่อทีมด้านหน้า", "Team name on the front", "前面のチーム名"),
+                    backName: L("ชื่อด้านหลัง", "Name on the back", "背面の名前"),
+                    backNumber: L("เบอร์ด้านหลัง", "Back number", "背番号"),
+                  }[k];
+                  const z = k === "frontLogo" ? null : TEXT_SIZE[k], g = z ? textScale[z.item] ?? 1 : 1;
+                  const mm = (v: number) => L(`${v} มม.`, `${v} mm`, `${v}mm`);
+                  return (
+                    <div key={k} className="bd-size" data-off={show[k] ? undefined : ""}>
+                      <label><input type="checkbox" checked={show[k]} onChange={e => setShow(s => ({ ...s, [k]: e.target.checked }))} /> {name}</label>
+                      {z ? (
+                        <>
+                          <input type="range" min={z.min} max={z.max} step={0.05} value={g} disabled={!show[k]}
+                            aria-label={L(`ขนาด${name}`, `${name} size`, `${name}のサイズ`)} aria-valuetext={mm(Math.round(z.mm * g))}
+                            onChange={e => scaleText(z.item, Math.round(Number(e.target.value) * 100) / 100)} />
+                          <span className="bd-size-mm">
+                            <MmInput value={Math.round(z.mm * g)} min={Math.ceil(z.mm * z.min)} max={Math.floor(z.mm * z.max)} disabled={!show[k]}
+                              label={L(`ความสูง${name} (มม.)`, `${name} height (mm)`, `${name}の高さ（mm）`)} unit={L("มม.", "mm", "mm")}
+                              onCommit={v => scaleText(z.item, v / z.mm)} />
+                            {g !== 1 && <button type="button" className="dlink" disabled={!show[k]} onClick={() => scaleText(z.item, 1)}>{L("ขนาดปกติ", "Usual size", "標準サイズ")}</button>}
+                          </span>
+                        </>
+                      ) : <><span /><span className="bd-size-mm dim">{L("85 มม.", "85 mm", "85mm")}</span></>}
+                    </div>
+                  );
+                })}
               </div>
+              <p className="dim" style={{ fontSize: 12.5, margin: "6px 0 0" }}>
+                {L("ความสูงของตัวอักษรบนไซส์ M ไซส์อื่นย่อ-ขยายตามตัวเสื้อ ชื่อหรือเบอร์ที่ยาวจะเล็กลงเองให้พอดีกับเสื้อ",
+                  "Letter heights on an M bib; other sizes scale with the bib. A long name or number is made smaller to fit.",
+                  "Mサイズでの文字の高さです。他のサイズは身頃に合わせて拡大・縮小します。長い名前や番号は収まるよう小さくなります。")}
+              </p>
               {show.frontNumber && (
                 <>
                   <span className="flabel">{L("ตำแหน่งเบอร์ด้านหน้า", "Front number position", "前面の番号の位置")}</span>
@@ -506,6 +555,12 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
                   </div>
                 </>
               )}
+              <h3 className="bd-h3">{L("สีชื่อ-เบอร์", "Name and number colour", "名前・番号の色")}</h3>
+              {sourceLine}
+              {used.map((s, i) => (
+                <InkFields key={i} L={L} side={s} onChange={v => setSide(i as 0 | 1, v)}
+                  title={product === "bib_r" ? (i === 0 ? L("ด้าน A", "Side A", "A面") : L("ด้าน B", "Side B", "B面")) : undefined} />
+              ))}
             </div>
           )}
 
@@ -608,7 +663,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
 
           {used.map((s, i) => now === (i ? "sideB" : "sideA") && (
             <SideCard key={i} L={L} title={product === "bib_r" ? (i === 0 ? L("ด้าน A (ด้านหลัก)", "Side A (main side)", "A面（メイン）") : L("ด้าน B (ด้านกลับ)", "Side B (reverse)", "B面（裏面）")) : L("สีและลาย", "Colours and pattern", "色と柄")}
-              side={s} onChange={v => setSide(i as 0 | 1, v)} />
+              side={s} onChange={v => setSide(i as 0 | 1, v)} source={sourceLine} onInk={() => go("team")} />
           ))}
 
           {now === "roster" && (
@@ -808,7 +863,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   );
 }
 
-function SideCard({ L, title, side, onChange }: { L: ReturnType<typeof tri>; title: string; side: Side; onChange: (s: Side) => void }) {
+function SideCard({ L, title, side, onChange, source, onInk }: { L: ReturnType<typeof tri>; title: string; side: Side; onChange: (s: Side) => void; source?: React.ReactNode; onInk: () => void }) {
   const set = (p: Partial<Side>) => onChange({ ...side, ...p });
   const setRib = (z: keyof Side["rib"], c: string) => onChange({ ...side, rib: { ...side.rib, [z]: c } });
   // a name / number colour that melts into the body or the pattern (blue on blue stripes)
@@ -816,9 +871,14 @@ function SideCard({ L, title, side, onChange }: { L: ReturnType<typeof tri>; tit
   return (
     <div className="acard">
       <h2 className="ah2">{title}</h2>
+      {source}
       <div className="bd-pickers">
         <SwatchPicker label={L("สีพื้น", "Body colour", "地色")} value={side.body} onChange={c => set({ body: c })} />
-        <SwatchPicker label={L("สีชื่อ-เบอร์", "Name and number colour", "名前・番号の色")} value={side.ink} onChange={c => set({ ink: c })} />
+        <div className="bd-inknow">
+          <span className="flabel" style={{ margin: 0 }}>{L("สีชื่อ-เบอร์", "Name and number colour", "名前・番号の色")}</span>
+          <span><i style={{ background: side.ink }} />{side.outline && <i style={{ background: side.inkOutline }} />}</span>
+          <button type="button" className="dlink" onClick={onInk}>{L("เปลี่ยนที่ขั้นชื่อทีมและฟอนต์", "Change it under Team name and font", "「チーム名と書体」で変更")}</button>
+        </div>
       </div>
       <span className="flabel">{L("ลาย", "Pattern", "柄")}</span>
       <div className="bd-seg" role="radiogroup">
@@ -829,13 +889,12 @@ function SideCard({ L, title, side, onChange }: { L: ReturnType<typeof tri>; tit
         ))}
       </div>
       {side.pattern !== "plain" && <SwatchPicker label={L("สีลาย", "Pattern colour", "柄の色")} value={side.patternColor} onChange={c => set({ patternColor: c })} />}
-      <label className="bd-toggle"><input type="checkbox" checked={side.outline} onChange={e => set({ outline: e.target.checked })} /> {L("ขอบรอบชื่อ-เบอร์", "Keyline round names and numbers", "名前・番号のフチ取り")}</label>
-      {side.outline && <SwatchPicker label={L("สีขอบ", "Keyline colour", "フチの色")} value={side.inkOutline} onChange={c => set({ inkOutline: c })} />}
       {clash.length > 0 && (
         <p className="ou-warn" role="status" style={{ fontSize: 13, margin: "8px 0 0" }}>
           ⚠ {clash.includes("body")
             ? L("สีชื่อ-เบอร์ใกล้กับสีพื้นมาก จะอ่านแทบไม่ออก — เปลี่ยนสี หรือเปิดขอบรอบชื่อ-เบอร์สีที่ตัดกัน", "The name and number colour is too close to the body colour to read — change it, or add a keyline that stands out", "名前・番号の色が地色に近く、ほとんど読めません。色を変えるか、目立つ色のフチ取りを付けてください")
             : L("สีชื่อ-เบอร์ใกล้กับสีลาย ตรงที่ทับลายจะมองไม่เห็น — เปลี่ยนสี หรือเปิดขอบรอบชื่อ-เบอร์สีที่ตัดกับลาย", "The name and number colour is too close to the pattern colour: where they cross it they disappear — change it, or add a keyline that stands out", "名前・番号の色が柄の色に近く、柄に重なる部分が見えなくなります。色を変えるか、柄と区別できるフチ取りを付けてください")}
+          {" "}<button type="button" className="dlink" onClick={onInk}>{L("แก้สีชื่อ-เบอร์", "Change the colour", "色を変更")}</button>
         </p>
       )}
       <label className="bd-toggle"><input type="checkbox" checked={side.ribs} onChange={e => set({ ribs: e.target.checked })} /> {L("แถบกุ้น คอ · วงแขน · ชายล่าง", "Rib bands: neck · armholes · hem", "リブ：衿・袖ぐり・裾")}</label>
@@ -845,6 +904,52 @@ function SideCard({ L, title, side, onChange }: { L: ReturnType<typeof tri>; tit
           <SwatchPicker label={L("วงแขน", "Armholes", "袖ぐり")} value={side.rib.arm} onChange={c => setRib("arm", c)} />
           <SwatchPicker label={L("ชายล่าง", "Hem", "裾")} value={side.rib.hem} onChange={c => setRib("hem", c)} />
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A size typed in mm: free to type, then kept within min..max and rounded when the field is left or
+ * Enter is pressed (Esc puts back what it was)
+ */
+function MmInput({ value, min, max, disabled, label, unit, onCommit }: { value: number; min: number; max: number; disabled?: boolean; label: string; unit: string; onCommit: (mm: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const v = Number(draft.replace(",", "."));
+    setDraft(null);
+    if (draft.trim() !== "" && Number.isFinite(v)) onCommit(Math.min(max, Math.max(min, Math.round(v))));
+  };
+  return (
+    <label className="bd-mm">
+      <input type="number" inputMode="numeric" min={min} max={max} step={1} value={draft ?? value} disabled={disabled} aria-label={label}
+        title={`${min}–${max} ${unit}`}
+        onChange={e => setDraft(e.target.value)} onBlur={commit}
+        onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); commit(); } else if (e.key === "Escape") setDraft(null); }} />
+      {unit}
+    </label>
+  );
+}
+
+/** a side's name and number colour, and its keyline; warns when they'd melt into the body or the pattern */
+function InkFields({ L, title, side, onChange }: { L: ReturnType<typeof tri>; title?: string; side: Side; onChange: (s: Side) => void }) {
+  const set = (p: Partial<Side>) => onChange({ ...side, ...p });
+  const clash = inkClashes({ body: side.body, pattern: side.pattern, patternColor: side.patternColor, ink: side.ink, inkOutline: side.outline ? side.inkOutline : null });
+  return (
+    <div className="bd-ink">
+      {title && <span className="bd-ink-side">{title}</span>}
+      <div className="bd-pickers">
+        <SwatchPicker label={L("สีชื่อ-เบอร์", "Name and number colour", "名前・番号の色")} value={side.ink} onChange={c => set({ ink: c })} />
+        {side.outline && <SwatchPicker label={L("สีขอบ", "Keyline colour", "フチの色")} value={side.inkOutline} onChange={c => set({ inkOutline: c })} />}
+      </div>
+      <label className="bd-toggle"><input type="checkbox" checked={side.outline} onChange={e => set({ outline: e.target.checked })} /> {L("ขอบรอบชื่อ-เบอร์", "Keyline round names and numbers", "名前・番号のフチ取り")}</label>
+      {clash.length > 0 && (
+        <p className="ou-warn" role="status" style={{ fontSize: 13, margin: "8px 0 0" }}>
+          ⚠ {clash.includes("body")
+            ? L("สีชื่อ-เบอร์ใกล้กับสีพื้นมาก จะอ่านแทบไม่ออก — เปลี่ยนสี หรือเปิดขอบรอบชื่อ-เบอร์สีที่ตัดกัน", "The name and number colour is too close to the body colour to read — change it, or add a keyline that stands out", "名前・番号の色が地色に近く、ほとんど読めません。色を変えるか、目立つ色のフチ取りを付けてください")
+            : L("สีชื่อ-เบอร์ใกล้กับสีลาย ตรงที่ทับลายจะมองไม่เห็น — เปลี่ยนสี หรือเปิดขอบรอบชื่อ-เบอร์สีที่ตัดกับลาย", "The name and number colour is too close to the pattern colour: where they cross it they disappear — change it, or add a keyline that stands out", "名前・番号の色が柄の色に近く、柄に重なる部分が見えなくなります。色を変えるか、柄と区別できるフチ取りを付けてください")}
+        </p>
       )}
     </div>
   );
