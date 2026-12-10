@@ -6,7 +6,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { OrderFilesService } from "../orders/order-files.service";
 import { BibDesignSchema, SPONSOR_SLOTS, type BibDesign } from "./design";
 import { buildBibJob, logoArt, sponsorArt, teamFont, type BuiltJob, type SponsorPngs } from "./job";
-import { orderSheetSvg, pieceSvg } from "./order-sheet";
+import { kitPieceSvg, orderSheetSvg } from "./order-sheet";
 import { drawPiece, KIT, pngSize, type Art } from "./draw";
 import { BIB_SIZES, piecesFor, ribsFor, type BibSize, type Part } from "./template";
 import { fitPng, PREVIEW_LOGO_PX } from "./raster";
@@ -153,7 +153,8 @@ export class BibJobService {
     if (!pieces) return sheet;
     const sides = d.sides.map((look, i) => {
       const pcs = piecesFor(z, i ? "B" : "A");
-      const one = (part: Part) => pieceSvg(pcs[part], drawPiece(pcs[part], part, look, art, { ribs: ribsFor(z, part) }));
+      const m = piecesFor("M", "A");
+      const one = (part: Part) => kitPieceSvg(pcs[part], m[part], drawPiece(pcs[part], part, look, art, { ribs: ribsFor(z, part) }));
       return { front: one("front"), back: one("back") };
     });
     return { ...sheet, pieces: { map: KIT, sides } };

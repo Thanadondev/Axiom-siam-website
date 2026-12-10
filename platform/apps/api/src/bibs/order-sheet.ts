@@ -3,7 +3,7 @@ import * as jpeg from "jpeg-js";
 import { drawPiece, frontNumber, logoBox, moveShapes, scaleOf, sponsorBoxes, teamCy, type Art, type Shape } from "./draw";
 import { frontLayout, LAYOUT, type BibDesign, type SideLook } from "./design";
 import { parsePath, pathData, type Seg } from "./path";
-import { BASE_WIDTH, piecesFor, ribsFor, SIZE_NAME, TEMPLATE, type BibSize, type Part } from "./template";
+import { armpitY, BASE_WIDTH, piecesFor, ribsFor, SIZE_NAME, TEMPLATE, type BibSize, type Part, type Piece } from "./template";
 import { cmykText, ink, inkText, tintPng } from "./color";
 import { textShape } from "./text";
 
@@ -75,6 +75,26 @@ export function pieceSvg(p: { w: number; h: number }, shapes: Shape[]): string {
   const { defs, body } = svgShapes(shapes, { n: 0 });
   const r = (v: number) => Math.round(v * 100) / 100;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${r(p.w * 2)}" height="${r(p.h * 2)}" viewBox="0 0 ${r(p.w)} ${r(p.h)}"><defs>${defs}</defs>${body}</svg>`;
+}
+
+/**
+ * A piece as the designer's 3D bib wears it: the model is sewn from the M pieces (draw.ts KIT), so
+ * any other size is stretched onto the M's shape first: across to the M's width, and down in two
+ * bands that meet at the armpit, so its armholes lie on the model's. Only the 3D view: the print
+ * files and the order sheet keep the size's own shape.
+ */
+export function kitPieceSvg(p: Piece, m: Piece, shapes: Shape[]): string {
+  if (Math.abs(p.w - m.w) < 0.01 && Math.abs(p.h - m.h) < 0.01) return pieceSvg(p, shapes);
+  const { defs, body } = svgShapes(shapes, { n: 0 });
+  const r = (v: number) => Math.round(v * 10000) / 10000;
+  const a = armpitY(p), am = armpitY(m), sx = m.w / p.w;
+  const band = (id: string, y0: number, y1: number, from: number, to: number) => {
+    const sy = (y1 - y0) / (to - from);
+    return `<clipPath id="${id}"><rect x="0" y="${r(y0)}" width="${r(m.w)}" height="${r(y1 - y0)}"/></clipPath>`
+      + `<g clip-path="url(#${id})"><use href="#kit-art" transform="translate(0 ${r(y0)}) scale(${r(sx)} ${r(sy)}) translate(0 ${r(-from)})"/></g>`;
+  };
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${r(m.w * 2)}" height="${r(m.h * 2)}" viewBox="0 0 ${r(m.w)} ${r(m.h)}">`
+    + `<defs>${defs}<g id="kit-art">${body}</g></defs>${band("kit-top", 0, am, 0, a)}${band("kit-low", am, m.h, a, p.h)}</svg>`;
 }
 
 export const label = (text: string, h: number, at: Parameters<typeof textShape>[3], fill: string, out: Shape[]) => {

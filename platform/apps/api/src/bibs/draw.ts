@@ -116,9 +116,16 @@ export function pngSize(png: Uint8Array): { w: number; h: number } {
 /**
  * The bib kit's 3D model (/models/kits/bib.glb) laid on the paper piece: its front spans x -W..W
  * across the piece and y top..top-H down it. The 3D studio's patterns are cut through it, and the
- * bib designer's 3D view lays the drawn pieces back on the model through it.
+ * bib designer's 3D view lays the drawn pieces back on the model through it (other sizes first
+ * stretched onto the M's shape: kitPieceSvg).
+ *
+ * Since 2026-12-10 the model is sewn from this template itself (scripts/blender/build_kits_v3.py,
+ * the M pieces scaled to the L's width: 1 kit unit = 0.26 m, the top of the shoulder at y = 1.45),
+ * so the M piece covers the model's front exactly: W = 259.45 mm × (608.9 / 518.9) / 260 mm, and
+ * H = 604.74 mm alike. Before, the model was a generic singlet with bigger armholes, and the front
+ * number on the designer's 3D bib sat in the armhole.
  */
-export const KIT = { W: 1.232, top: 1.566, H: 3.24 };
+export const KIT = { W: 1.171, top: 1.45, H: 2.7293 };
 
 function kitPattern(p: Piece, pattern: SideLook["pattern"], mirror: boolean): Seg[][] {
   const half = p.w / 2;
@@ -236,13 +243,9 @@ export function edgeX(cut: Seg[], y0: number, y1: number, side: "left" | "right"
  * number sits where the team's sheets put it; a wider one (two or three digits,
  * a broad font) moves toward the middle, and only if it still doesn't fit is it
  * made smaller. Before, a two-digit number in the classic or Thai font ran into
- * the cut line. `edge` was 45 mm until 2026-12: with the rib band inside the cut
- * line and the armhole wrapping round to the side, a "10" on the 3D bib sat against
- * the armhole, so a number to one side now keeps 75 mm (a wide one squeezed beside a
- * logo may go back to 45 before it shrinks); one in the middle (`middleEdge`) is far
- * from the armholes and keeps 45.
+ * the cut line.
  */
-export const FRONT_NUMBER_CLEAR = { edge: 75, middleEdge: 45, centre: 15, logo: 12 };
+export const FRONT_NUMBER_CLEAR = { edge: 45, centre: 15, logo: 12 };
 
 /** the logo's printed size (mm) fitted in a box of h × maxW on M (its own scale applied) */
 function logoSize(k: number, logo: NonNullable<Art["logo"]>, box: { h: number; maxW: number }) {
@@ -360,8 +363,8 @@ export function frontNumber(p: Piece, art: Art): TextShape | null {
     let t = textShape(art.number, art.font, { h: nh }, at);
     if (!t) return null;
     const cut = parsePath(p.cut);
-    let lo = edgeX(cut, t.box.y, t.box.y + t.box.h, "left", mid) + FRONT_NUMBER_CLEAR.middleEdge * k;
-    let hi = edgeX(cut, t.box.y, t.box.y + t.box.h, "right", mid) - FRONT_NUMBER_CLEAR.middleEdge * k;
+    let lo = edgeX(cut, t.box.y, t.box.y + t.box.h, "left", mid) + FRONT_NUMBER_CLEAR.edge * k;
+    let hi = edgeX(cut, t.box.y, t.box.y + t.box.h, "right", mid) - FRONT_NUMBER_CLEAR.edge * k;
     const lb = logoBox(p, art);
     if (lb && lb.y < t.box.y + t.box.h && lb.y + lb.h > t.box.y) {
       if (lb.x + lb.w / 2 > mid) hi = Math.min(hi, lb.x - FRONT_NUMBER_CLEAR.logo * k);
@@ -385,12 +388,6 @@ export function frontNumber(p: Piece, art: Art): TextShape | null {
   if (lb && lb.y < t.box.y + t.box.h && lb.y + lb.h > t.box.y) {
     if (onLeft) hi = Math.min(hi, lb.x - FRONT_NUMBER_CLEAR.logo * k);
     else lo = Math.max(lo, lb.x + lb.w + FRONT_NUMBER_CLEAR.logo * k);
-  }
-  // squeezed (beside a logo in the middle): it may go back toward the armhole as far as it needs, down to
-  // middleEdge, before it is made smaller
-  if (t.box.w > hi - lo) {
-    const near = onLeft ? e + FRONT_NUMBER_CLEAR.middleEdge * k : e - FRONT_NUMBER_CLEAR.middleEdge * k;
-    if (onLeft) lo = Math.max(near, hi - t.box.w); else hi = Math.min(near, lo + t.box.w);
   }
   if (t.box.w > hi - lo) t = textShape(art.number, art.font, { h: nh, maxW: hi - lo }, at)!;
   const x = Math.min(Math.max(t.box.x, lo), hi - t.box.w);

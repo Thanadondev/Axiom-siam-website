@@ -6,7 +6,7 @@ import { textShape, FONT_IDS } from "./text";
 import { BibDesignSchema, LAYOUT, PRINTERS, TEXT_SCALE } from "./design";
 import { drawPiece, frontNumber, edgeX, logoBox, sponsorBoxes, teamCy, teamText, FRONT_NUMBER_CLEAR } from "./draw";
 import { factoryCmyk, ink } from "./color";
-import { piecesFor, hasRibs, ribsFor, layoutFor, deriveRibs, BIB_SIZES, TEMPLATE, RIB_BAND, HEM_BAND } from "./template";
+import { piecesFor, hasRibs, ribsFor, layoutFor, deriveRibs, armpitY, BIB_SIZES, TEMPLATE, RIB_BAND, HEM_BAND } from "./template";
 import { buildBibJob } from "./job";
 
 // colours off the factory's DTP chart
@@ -95,7 +95,7 @@ describe("paths and outlined text", () => {
     expect(new Set(FONT_IDS.map(shape)).size).toBe(FONT_IDS.length);
   });
 
-  it("the front number keeps clear of the armhole, however many digits and whatever the font: well clear unless it must squeeze", () => {
+  it("the front number keeps clear of the armhole, however many digits and whatever the font", () => {
     for (const size of BIB_SIZES) {
       const p = piecesFor(size, "A").front!, k = p.w / TEMPLATE.sizes.M.A!.front.w, cut = parsePath(p.cut);
       for (const font of ["block", "classic", "thai"] as const) for (const logoLeft of [false, true]) {
@@ -105,9 +105,7 @@ describe("paths and outlined text", () => {
           const b = bounds(t.segs)!;
           const e = edgeX(cut, b.y, b.y + b.h, logoLeft ? "right" : "left", p.w / 2);
           const gap = logoLeft ? e - (b.x + b.w) : b.x - e;
-          expect(gap, `${size} ${font} ${number}${logoLeft ? " logoLeft" : ""}`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.middleEdge * k - 0.5);
-          // two digits in the block font have room to keep well clear (a "10" sat against the armhole at 45 mm)
-          if (number === "88" && font === "block") expect(gap, `${size} 88${logoLeft ? " logoLeft" : ""}`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
+          expect(gap, `${size} ${font} ${number}${logoLeft ? " logoLeft" : ""}`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
           // grows toward the middle, never past it
           if (logoLeft) expect(b.x).toBeGreaterThanOrEqual(p.w / 2 + FRONT_NUMBER_CLEAR.centre * k - 0.5);
           else expect(b.x + b.w).toBeLessThanOrEqual(p.w / 2 - FRONT_NUMBER_CLEAR.centre * k + 0.5);
@@ -115,12 +113,11 @@ describe("paths and outlined text", () => {
         }
       }
     }
-    // a one-digit number in the block font: at full height, at the team's sheets' height, as far from the cut line as the rest
+    // a one-digit number in the block font is where the team's sheets put it, at full height
     const m = piecesFor("M", "A").front!;
     const t = frontNumber(m, { ...art, number: "7" })!;
     expect(t.box.h).toBeCloseTo(85, 0);
-    expect(t.box.y).toBeCloseTo(LAYOUT.front.number.top * m.h, 0);
-    expect(t.box.x - edgeX(parsePath(m.cut), t.box.y, t.box.y + t.box.h, "left", m.w / 2)).toBeCloseTo(FRONT_NUMBER_CLEAR.edge, 0);
+    expect(t.box.x + t.box.w / 2).toBeCloseTo(0.264 * m.w, 0);
     // two digits in the block font still fit at full height: they move in, not shrink
     expect(frontNumber(m, { ...art, number: "88" })!.box.h).toBeCloseTo(85, 0);
   });
@@ -135,8 +132,8 @@ describe("paths and outlined text", () => {
         const b = bounds(frontNumber(p, a)!.segs)!, at = `${size} ${font} ${number}${logoLeft ? " logoLeft" : ""}`;
         expect(b.x + b.w / 2, at).toBeCloseTo(p.w / 2, 0);
         expect(b.y + b.h / 2, at).toBeCloseTo(p.h / 2, 0);
-        expect(b.x - edgeX(cut, b.y, b.y + b.h, "left", p.w / 2), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.middleEdge * k - 0.5);
-        expect(edgeX(cut, b.y, b.y + b.h, "right", p.w / 2) - (b.x + b.w), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.middleEdge * k - 0.5);
+        expect(b.x - edgeX(cut, b.y, b.y + b.h, "left", p.w / 2), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
+        expect(edgeX(cut, b.y, b.y + b.h, "right", p.w / 2) - (b.x + b.w), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
         // the logo: above it, or beside it with room to spare
         const l = logoBox(p, a)!;
         const below = b.y - (l.y + l.h), gap = logoLeft ? b.x - (l.x + l.w) : l.x - (b.x + b.w);
@@ -181,12 +178,12 @@ describe("paths and outlined text", () => {
         } else {
           // on the left, clear of the logo and the armhole
           expect(l.x - (b.x + b.w), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.logo * k - 0.5);
-          expect(b.x - edgeX(cut, b.y, b.y + b.h, "left", p.w / 2), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.middleEdge * k - 0.5);
+          expect(b.x - edgeX(cut, b.y, b.y + b.h, "left", p.w / 2), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
           if (number.length < 3) expect(b.h, at).toBeGreaterThan(40 * k); // three digits beside a wide logo get small: the page says so
           // numberRight: the same on the right, as high and as big (the piece is symmetric)
           const r = bounds(frontNumber(p, { ...a, numberRight: true })!.segs)!;
           expect(r.x - (l.x + l.w), `${at} numberRight`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.logo * k - 0.5);
-          expect(edgeX(cut, r.y, r.y + r.h, "right", p.w / 2) - (r.x + r.w), `${at} numberRight`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.middleEdge * k - 0.5);
+          expect(edgeX(cut, r.y, r.y + r.h, "right", p.w / 2) - (r.x + r.w), `${at} numberRight`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
           expect(r.y, `${at} numberRight`).toBeCloseTo(b.y, 0);
           expect(r.h, `${at} numberRight`).toBeGreaterThan(b.h * 0.9);
           expect(logoBox(p, { ...a, numberRight: true }), `${at} numberRight`).toEqual(l);
@@ -538,5 +535,30 @@ describe("the bib designer's 3D view", () => {
     // side B is the white reverse, without ribs
     expect(r.pieces.sides[1].back).toContain(`fill="#ffffff"`);
     expect(r.pieces.sides[1].back).not.toContain(`fill="${BLACK}"`);
+  });
+
+  it("lays every size on the model's shape (the M's): its armpit where the M's is, across the M's width", async () => {
+    const { kitPieceSvg } = await import("./order-sheet");
+    const { BibJobService } = await import("./bib-jobs.service");
+    const m = piecesFor("M", "A");
+    const r = (v: number) => Math.round(v * 10000) / 10000;
+    for (const size of BIB_SIZES) for (const part of ["front", "back"] as const) {
+      const p = piecesFor(size, "A")[part], at = `${size} ${part}`;
+      const svg = kitPieceSvg(p, m[part], drawPiece(p, part, look(PURPLE), { ...art, number: "10" }, { ribs: ribsFor(size, part) }));
+      // the M's frame, whatever the size
+      expect(svg, at).toContain(`viewBox="0 0 ${r(m[part].w)} ${r(m[part].h)}"`);
+      if (size === "M") { expect(svg, at).not.toContain("kit-top"); continue; }
+      // above the armpit: the size's 0..armpit onto the M's 0..armpit; below: the rest onto the rest
+      const a = armpitY(p), am = armpitY(m[part]), sx = r(m[part].w / p.w);
+      expect(svg, at).toContain(`transform="translate(0 0) scale(${sx} ${r(am / a)}) translate(0 0)"`);
+      expect(svg, at).toContain(`transform="translate(0 ${r(am)}) scale(${sx} ${r((m[part].h - am) / (p.h - a))}) translate(0 ${r(-a)})"`);
+      // the art itself only once (a logo's picture isn't sent twice)
+      expect(svg.match(/id="kit-art"/g), at).toHaveLength(1);
+    }
+    // and the service sends the L's pieces so
+    const svc = new BibJobService(null as any, null as any);
+    const res = await svc.sheet(design({ roster: [{ name: "A", number: "1", size: "L" }] }), undefined, "L", true) as any;
+    expect(res.size).toBe("L");
+    expect(res.pieces.sides[0].front).toContain(`viewBox="0 0 ${r(m.front.w)} ${r(m.front.h)}"`);
   });
 });
