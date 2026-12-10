@@ -1,12 +1,13 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { usePalette, chartRows, swatchLabel, type Swatch } from "./SwatchPicker";
+import { usePalette, useSwatchTip, chartRows, swatchLabel, type Swatch } from "./SwatchPicker";
 
 /**
  * A printer's colour chart in a window over the page, laid out as the paper chart is: rows of
  * ten, each row one colour family from full strength to light, under the chart's own numbers.
- * Tap a swatch for its number and the CMYK the factory prints. Esc or the backdrop closes it.
+ * Tap a swatch for its number and the CMYK the factory prints; point at one (a printer's chart)
+ * for a photo of it printed on fabric. Esc or the backdrop closes it.
  */
 export default function ColorChart({ src, title, note, labels, onClose }: {
   /** the chart (lib/printers paletteOf) */
@@ -19,6 +20,7 @@ export default function ColorChart({ src, title, note, labels, onClose }: {
   const palette = usePalette(src);
   const rows = useMemo(() => chartRows(palette), [palette]);
   const [on, setOn] = useState<Swatch | null>(null);
+  const { tip, show, hide } = useSwatchTip();
   const closeBtn = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -43,11 +45,12 @@ export default function ColorChart({ src, title, note, labels, onClose }: {
         </div>
         <div className="cc-grid">
           {rows.map(row => (
-            <Fragment key={row[0].c}>
+            <Fragment key={row[0].n ?? row[0].c}>
               <span className="cc-n">{row[0].n}</span>
               {row.map(s => (
-                <button key={s.c} type="button" className="cc-sw" title={swatchLabel(s)} aria-label={swatchLabel(s)}
-                  aria-pressed={on?.c === s.c} onClick={() => setOn(s)} style={{ background: s.c }} />
+                <button key={s.n ?? s.c} type="button" className="cc-sw" title={s.p ? undefined : swatchLabel(s)} aria-label={swatchLabel(s)}
+                  aria-pressed={on === s} onClick={() => setOn(s)} style={{ background: s.c }}
+                  onMouseEnter={e => show(s, e.currentTarget)} onMouseLeave={hide} onFocus={e => show(s, e.currentTarget)} onBlur={hide} />
               ))}
             </Fragment>
           ))}
@@ -55,7 +58,8 @@ export default function ColorChart({ src, title, note, labels, onClose }: {
         <div className="cc-foot" aria-live="polite">
           {on ? (
             <>
-              <span className="cc-chip" style={{ background: on.c }} />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {on.p ? <img className="cc-photo" src={on.p} alt={swatchLabel(on)} /> : <span className="cc-chip" style={{ background: on.c }} />}
               <b>{on.n}</b>
               <span>{on.k}</span>
               <span className="dim">{on.c.toUpperCase()}</span>
@@ -63,6 +67,7 @@ export default function ColorChart({ src, title, note, labels, onClose }: {
           ) : <span className="dim">{labels.pick}</span>}
         </div>
       </div>
+      {tip}
     </div>
   );
 }

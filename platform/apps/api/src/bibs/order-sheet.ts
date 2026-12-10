@@ -214,7 +214,7 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
       const y = ry + 56 + i * 58;
       out.push({ kind: "path", segs: box(rx + 18, y, 44, 44), fill: rib[z], stroke: "#bcbec0", width: 2 });
       label(z === "neck" ? "Neck" : z === "arm" ? "Sleeves" : "Hem", 18, { x: rx + 76, top: y + 2 }, INK, out);
-      label(rib[z] === look.body ? "Same as body" : inkText(rib[z]), 13, { x: rx + 72, top: y + 26 }, MUTE, out);
+      label(rib[z] === look.body ? "Same as body" : inkText(rib[z], undefined, d.printer), 13, { x: rx + 72, top: y + 26 }, MUTE, out);
     });
     from(230);
   });
@@ -223,7 +223,7 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
   const fy = H - 230;
   // colours off the factory chart, as converted, so the team can check them
   const off = [...new Set(d.sides.flatMap(sd => [sd.body, sd.patternColor, sd.ink, sd.inkOutline, sd.rib?.neck, sd.rib?.arm, sd.rib?.hem]))]
-    .filter((h): h is string => !!h).map(h => ink(h)).filter(i => !i.onChart);
+    .filter((h): h is string => !!h).map(h => ink(h, undefined, d.printer)).filter(i => !i.onChart);
   const notes = [...(meta.notes ?? [])];
   if (off.length) notes.push(`Off-chart colours, converted: ${off.map(i => `${i.hex.toUpperCase()} → ${cmykText(i.cmyk)}`).join("   ")}`);
   notes.reverse().forEach((n, i) => label(n, 18, { x: 28, bottom: fy - 16 - i * 28 }, RED, out));

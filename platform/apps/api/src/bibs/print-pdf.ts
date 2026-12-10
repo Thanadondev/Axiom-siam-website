@@ -26,18 +26,19 @@ function pathOps(segs: Seg[]): PDFOperator[] {
 
 export interface PrintPdf {
   pdf: Uint8Array;
-  /** colours not on the DTP chart, converted plainly: hex → "C.. M.. Y.. K.." */
+  /** colours not on the chart (the printer's, else the DTP chart), as converted: hex → "C.. M.. Y.. K.." */
   offChart: string[];
 }
 
 /** a picture's pixels, kept for the job's other print files (a team's logo and pattern are on every bib) */
 type Pixels = { w: number; h: number; alpha: Uint8Array | null } & ({ rgb: Uint8Array } | { cmyk: Uint8Array });
 const decoded = new WeakMap<Uint8Array, Map<string, Pixels>>();
-function pixels(png: Uint8Array, tint?: string): Pixels {
+function pixels(png: Uint8Array, tint?: string, printer?: string): Pixels {
   let byTint = decoded.get(png);
   if (!byTint) decoded.set(png, (byTint = new Map()));
-  let c = byTint.get(tint ?? "");
-  if (!c) byTint.set(tint ?? "", (c = tint ? tintCmyk(png, tint) : pngToRgb(png)));
+  const key = tint ? `${printer ?? ""}|${tint}` : "";
+  let c = byTint.get(key);
+  if (!c) byTint.set(key, (c = tint ? tintCmyk(png, tint, printer) : pngToRgb(png)));
   return c;
 }
 
@@ -46,8 +47,8 @@ function pixels(png: Uint8Array, tint?: string): Pixels {
  * RGB, for Illustrator to turn into CMYK with the factory's colour settings
  * (pngToRgb says why); a tint (a logo printed in one ink) in that ink's CMYK.
  */
-function pictureImage(doc: PDFDocument, png: Uint8Array, tint?: string): PDFRef {
-  const px = pixels(png, tint);
+function pictureImage(doc: PDFDocument, png: Uint8Array, tint?: string, printer?: string): PDFRef {
+  const px = pixels(png, tint, printer);
   const { w, h, alpha } = px;
   const ctx = doc.context;
   const smask = alpha ? ctx.register(ctx.flateStream(alpha, { Type: "XObject", Subtype: "Image", Width: w, Height: h, ColorSpace: "DeviceGray", BitsPerComponent: 8 })) : undefined;
@@ -102,7 +103,7 @@ export function unitRadial(g: Grad): Grad {
   return { ...g, coords: [0, 0, 1, (fx - cx) / r, (fy - cy) / r], m: mul(g.m as M6, [r, 0, 0, r, cx, cy]) };
 }
 
-export async function printPdf(shapes: Shape[], wMm: number, hMm: number, meta: { title: string; inks?: OwnInks }): Promise<PrintPdf> {
+export async function printPdf(shapes: Shape[], wMm: number, hMm: number, meta: { title: string; inks?: OwnInks; /** the design's printer: its chart's CMYK */ printer?: string }): Promise<PrintPdf> {
   if (wMm > MAX_SIDE_MM || hMm > MAX_SIDE_MM) throw new Error(`print sheet ${Math.round(wMm)}×${Math.round(hMm)} mm is larger than Illustrator allows`);
   const doc = await PDFDocument.create();
   doc.setTitle(meta.title);
@@ -112,7 +113,7 @@ export async function printPdf(shapes: Shape[], wMm: number, hMm: number, meta: 
   const images = new Map<Uint8Array, Map<string, PDFName>>();
   const offChart = new Map<string, string>();
   const cmyk = (hex: string): [number, number, number, number] => {
-    const i = ink(hex, meta.inks);
+    const i = ink(hex, meta.inks, meta.printer);
     if (!i.onChart) offChart.set(i.hex, `C${i.cmyk[0]} M${i.cmyk[1]} Y${i.cmyk[2]} K${i.cmyk[3]}`);
     return [i.cmyk[0] / 100, i.cmyk[1] / 100, i.cmyk[2] / 100, i.cmyk[3] / 100];
   };
@@ -174,7 +175,7 @@ export async function printPdf(shapes: Shape[], wMm: number, hMm: number, meta: 
       let name = byTint.get(s.tint ?? "");
       if (!name) {
         if (s.tint) cmyk(s.tint); // an off-chart tint is reported like any colour
-        name = page.node.newXObject("Image", pictureImage(doc, s.png, s.tint));
+        name = page.node.newXObject("Image", pictureImage(doc, s.png, s.tint, meta.printer));
         byTint.set(s.tint ?? "", name);
       }
       ops.push(pushGraphicsState(), ...seeThrough(s.opacity, s.blend));

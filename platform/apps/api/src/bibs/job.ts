@@ -81,7 +81,7 @@ async function bibFile(d: BibDesign, size: BibSize, r: RosterRow, logo: Art["log
     const look = d.sides[side === "A" ? 0 : 1];
     shapes.push(...moveShapes(drawPiece(piece, part, look, artFor(d, r, logo, font, sponsors), { ribs: ribsFor(size, part), cutLine: true, sizeMark: SIZE_NAME[size] }), piece.x, piece.y));
   }
-  return printPdf(shapes, page.w, page.h, { title });
+  return printPdf(shapes, page.w, page.h, { title, printer: d.printer });
 }
 
 /** the team's own font, if it was given and can be read; else ours, with a note for the team */

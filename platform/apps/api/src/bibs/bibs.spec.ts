@@ -338,6 +338,22 @@ describe("colour", () => {
     expect(inkText("#f26522")).toBe("0031  C0 M75 Y100 K0");
     expect(inkText("#123456")).toMatch(/^C/); // off the chart: no number
   });
+
+  it("prints a STARJET4H design from that printer's own chart (ST4h.ai): shown as it comes out (SHOW SCREEN), printed with its MASTER CMYK; the other printers from the DTP chart", async () => {
+    const { chartNumber, inkText } = await import("./color");
+    // 0001 comes out a deeper yellow (#ffe900) from plain Y100; 0161 navy; 0339 a grey from K20
+    expect(ink("#ffe900", undefined, "starjet4h")).toEqual({ hex: "#ffe900", cmyk: [0, 0, 100, 0], onChart: true });
+    expect(inkText("#18235c", undefined, "starjet4h")).toBe("0161  C100 M75 Y0 K5");
+    expect(ink("#a3abb7", undefined, "starjet4h").cmyk).toEqual([0, 0, 0, 20]);
+    expect(chartNumber("#fff200", "starjet4h")).toBe("0002");
+    expect(chartNumber("#fff200")).toBe("0001");
+    // a DTP colour picked for the STARJET4H before it had its chart: the DTP CMYK, reported
+    expect(ink("#f26522", undefined, "starjet4h")).toEqual({ hex: "#f26522", cmyk: [0, 75, 100, 0], onChart: false });
+    expect(inkText("#f26522", undefined, "starjet4h")).toBe("C0 M75 Y100 K0");
+    // a printer without its own chart yet
+    expect(inkText("#f26522", undefined, "fox2h")).toBe("0031  C0 M75 Y100 K0");
+    expect(ink("#ffe900", undefined, "fox2h").onChart).toBe(false);
+  });
 });
 
 describe("design", () => {
