@@ -23,10 +23,18 @@ high shoulder point at y = 1.45) so the web's pattern formulas keep working.
 
 Run (bpy 4.2 + triangle + shapely):
   py -3.11 build_kits_v3.py --only=striker ../../apps/web/public/models/kits
+or in Blender 5.1 (the bib, 2026-12-10), with triangle and shapely pip-installed to a folder:
+  KIT_PYLIBS=<folder> blender -b --factory-startup -P build_kits_v3.py -- --only=bib <outdir>
 """
 import math
+import os
 import sys
 from pathlib import Path
+
+# triangle and shapely, where they aren't installed with the Python running this (Blender 5.1's
+# own Python: pip install --target <dir> triangle shapely, then set KIT_PYLIBS=<dir>)
+if os.environ.get("KIT_PYLIBS"):
+    sys.path.insert(0, os.environ["KIT_PYLIBS"])
 
 import bpy
 import bmesh
@@ -60,9 +68,12 @@ KITS = {
     "striker": dict(sleeves="short", neck="v", cw=0.27, L=0.74, nd=0.165),
     "smash": dict(sleeves="short", neck="crew", cw=0.26, L=0.72, nd=0.095),
     "pacer": dict(sleeves="none", neck="crew", cw=0.25, L=0.72, nd=0.10),
-    # the basketball singlet is cut on the factory's bib pattern (CB-005): a deep round (U) neck,
-    # as deep as the pattern's (front neck 0.20-0.23 of the length on M-XL)
-    "bib": dict(sleeves="none", neck="crew", cw=0.29, L=0.78, nd=0.17),
+    # the basketball singlet / bib, cut on the factory's own bib pattern (CB-005, the print
+    # template in apps/api/src/bibs/cb-005.json): its M pieces, the shape the designer's preview
+    # shows by default, scaled up to the L's width so it sits on the form as the L would. Rib
+    # bands as wide as the printed ones (16.5 mm, the hem 20 mm, on M), scaled alike.
+    "bib": dict(sleeves="none", neck="crew", pattern="cb005", size="M", fit="L",
+                cw=0.29, L=0.78, nd=0.17),
     "club": dict(sleeves="short", neck="polo", cw=0.27, L=0.74, nd=0.085),
     # a pullover hoodie: long set-in sleeves, rib cuffs and hem, a lined hood and a kangaroo pocket
     "warmup": dict(sleeves="long", neck="hood", cw=0.29, L=0.70, nd=0.085),
@@ -211,6 +222,8 @@ def body_piece(spec, face):
     """front or back body panel, pattern coordinates with the HPS at y = 0"""
     if spec.get("raglan"):
         return raglan_body_piece(spec, face)
+    if spec.get("pattern") == "cb005":
+        return cb005_piece(spec, face)
     cw, L = spec["cw"], spec["L"]
     sleeved = spec["sleeves"] != "none"
     nw = {"polo": 0.088, "hood": 0.1}.get(spec["neck"], 0.092)
@@ -259,6 +272,108 @@ def body_piece(spec, face):
     p.add("armL", arm[::-1] * [-1, 1])
     p.add("sideL", side[::-1] * [-1, 1])
     p.meta = dict(cw=cw, L=L, nw=nw, nd=nd, sx=sx, sy=sy, ax=ax, ay=ay, hem=hem_y, sleeved=sleeved)
+    return p
+
+
+# ---------------------------------------------------------------- the factory's bib pattern (CB-005)
+CB005 = HERE.parent.parent / "apps" / "api" / "src" / "bibs" / "cb-005.json"
+
+
+def svg_points(d, step=0.5):
+    """an absolute M/L/C/Z path as a polyline (mm), every segment end kept, curves every ~step mm"""
+    import re
+    tok = re.findall(r"[MLCZ]|-?\d*\.?\d+(?:e-?\d+)?", d)
+    pts, i, cmd, cur = [], 0, None, None
+    corners = []
+    while i < len(tok):
+        t = tok[i]
+        if t in "MLCZ":
+            cmd = t
+            i += 1
+            if cmd == "Z":
+                continue
+        n = {"M": 2, "L": 2, "C": 6}[cmd]
+        v = [float(x) for x in tok[i:i + n]]
+        i += n
+        if cmd in "ML":
+            cur = np.array(v)
+            pts.append(cur)
+        else:
+            p0, p1, p2, p3 = cur, np.array(v[:2]), np.array(v[2:4]), np.array(v[4:])
+            L = np.linalg.norm(p1 - p0) + np.linalg.norm(p2 - p1) + np.linalg.norm(p3 - p2)
+            for tt in np.linspace(0, 1, max(2, int(L / step)) + 1)[1:]:
+                pts.append(((1 - tt) ** 3) * p0 + 3 * ((1 - tt) ** 2) * tt * p1 + 3 * (1 - tt) * tt * tt * p2 + (tt ** 3) * p3)
+            cur = p3
+        corners.append(len(pts) - 1)
+    return np.array(pts), corners
+
+
+def cb005_half(size, face):
+    """
+    The left half of a CB-005 piece (mm, as the template draws it: y down from the top): the side
+    seam (hem corner up to the armpit), the armhole (up to the strap's outer corner), the shoulder
+    (to the high shoulder point) and the neck (to the centre). Also the piece's width and height.
+    """
+    import json
+    piece = json.loads(CB005.read_text(encoding="utf-8"))["sizes"][size]["A"][face]
+    P, corners = svg_points(piece["cut"])
+    w, h = piece["w"], piece["h"]
+    half = w / 2
+    # the walk starts at the bottom-left corner and goes up the left side
+    hps = min((k for k in range(len(P)) if P[k][0] < half), key=lambda k: (round(P[k][1], 1), k))  # the top of the left shoulder
+    centre = next(k for k in range(hps, len(P)) if P[k][0] >= half - 1e-6)      # the neck at the centre line
+    armpit = max(k for k in corners if k < hps and P[k][0] < 1.0)               # the side seam's top
+    # the strap's outer corner: back from the HPS along the straight, mostly level shoulder segments
+    ci = [k for k in corners if armpit < k <= hps]
+    j = ci.index(hps)
+    while j > 0:
+        a, b = P[ci[j - 1]], P[ci[j]]
+        if abs(b[1] - a[1]) >= abs(b[0] - a[0]):
+            break
+        j -= 1
+    strap = ci[j]
+    return dict(side=P[:armpit + 1], arm=P[armpit:strap + 1], shoulder=P[strap:hps + 1], neck=P[hps:centre + 1],
+                w=w, h=h, top=P[hps][1])
+
+
+def cb005_piece(spec, face):
+    """the bib's front or back panel from the CB-005 template, centred, metres, HPS at y = 0"""
+    size, fit = spec.get("size", "M"), spec.get("fit", "L")
+    import json
+    sizes = json.loads(CB005.read_text(encoding="utf-8"))["sizes"]
+    k = sizes[fit]["A"]["front"]["w"] / sizes[size]["A"]["front"]["w"] / 1000.0   # mm → metres, at the fit size
+    halves = {f: cb005_half(size, f) for f in ("front", "back")}
+    H = halves[face]
+
+    def right(P):   # template left half → the +x half, centred, y up from the HPS
+        P = np.asarray(P, float)
+        return np.stack([(H["w"] / 2 - P[:, 0]) * k, -(P[:, 1] - H["top"]) * k], 1)
+
+    # the seams sewn front to back need the same number of points on both: counted from the front
+    F = halves["front"]
+    n_side = count(length(F["side"]) * k)
+    n_sh = count(length(F["shoulder"]) * k, 0.008)
+    side = even(right(H["side"]), n_side)                     # hem corner → armpit
+    arm = right(H["arm"])
+    arm = even(arm, count(length(arm), 0.008))                # armpit → strap
+    shoulder = even(right(H["shoulder"]), n_sh)               # strap → HPS
+    nr = right(H["neck"])                                     # HPS → centre
+    neck_half = np.concatenate([nr, (nr[::-1] * [-1, 1])[1:]])  # right HPS → centre → left HPS
+    neck = even(neck_half, count(length(neck_half), 0.007))
+    hw, hem_y = side[0][0], side[0][1]
+    p = Piece(face, "Body")
+    p.add("hem", seg((-hw, hem_y), (hw, hem_y), count(2 * hw, 0.01)))
+    p.add("sideR", side)
+    p.add("armR", arm)
+    p.add("shoulderR", shoulder)
+    p.add("neck", neck)
+    p.add("shoulderL", shoulder[::-1] * [-1, 1])
+    p.add("armL", arm[::-1] * [-1, 1])
+    p.add("sideL", side[::-1] * [-1, 1])
+    sx, sy = shoulder[0]
+    ax, ay = arm[0]
+    p.meta = dict(cw=hw, L=-hem_y, nw=float(nr[0][0]), nd=float(-nr[-1][1]), sx=sx, sy=sy, ax=ax, ay=ay, hem=hem_y,
+                  sleeved=False, scale=k)
     return p
 
 
@@ -601,6 +716,10 @@ def build(kit_id, spec):
     raglan = bool(spec.get("raglan"))
     arm_w = 0.065 if long else 0.02   # a hoodie's rib cuffs and hem are deep
     hem_w = 0.065 if long else 0.028
+    if spec.get("pattern") == "cb005":
+        # the printed rib bands of the bib template (api bibs/template.ts RIB_BAND, HEM_BAND on M), at the model's scale
+        k = body_piece(spec, "front").meta["scale"]
+        neck_w, arm_w, hem_w = 16.5 * k, 16.5 * k, 20 * k
 
     front = body_piece(spec, "front")
     back = body_piece(spec, "back")
