@@ -48,6 +48,12 @@ export interface JerseyLook {
   prints?: { front: string; back: string; map: { W: number; top: number; H: number } };
   /** each band in its own colour (the bib's ribs), instead of `colors.trim` where the trim level puts one */
   ribs?: { neck: string; arm: string; hem: string };
+  /**
+   * the inside of the fabric, painted as this look: a reversible bib's other side (or a one-sided
+   * bib's own print, showing through the mesh). Draped models only (they carry the flat-pattern
+   * coordinates); without it the inside keeps its dark lining.
+   */
+  inside?: JerseyLook;
 }
 
 export interface Jersey {
@@ -268,7 +274,13 @@ function frontEdge(meshes: any[]): (y0: number, y1: number) => number {
  * hem band and the name/number, plus the canvases the name/number live on.
  * `bb` is the torso's bounding box — the name/number canvases span it.
  */
-function createSkin(THREE: any, keep: <T>(o: T) => T, dims: Dims, bb: any, TS: number, rest = false) {
+/**
+ * `inner`: painted on the inside of the fabric. Its print is seen from the face it's printed on,
+ * so it reads the right way round from inside (mirrored across the garment's centre), and the
+ * colour is shaded (in the garment's shadow; it also shows through as specks along the drape's
+ * folds, which then don't stand out)
+ */
+function createSkin(THREE: any, keep: <T>(o: T) => T, dims: Dims, bb: any, TS: number, rest = false, inner = false) {
   const { W, top, hem, nw } = dims;
   // ---------- name / number canvases ----------
   const mkCanvas = () => { const c = document.createElement("canvas"); c.width = c.height = TS; return c; };
@@ -299,6 +311,8 @@ function createSkin(THREE: any, keep: <T>(o: T) => T, dims: Dims, bb: any, TS: n
     uNeckB: { value: 0.07 },
     uNw: { value: nw },
     uV: { value: 0 },
+    uShade: { value: inner ? 0.6 : 1 },
+    uMirror: { value: inner ? 1 : 0 },
   };
   const torsoMat = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0 }));
   torsoMat.onBeforeCompile = (shader: any) => {
@@ -334,7 +348,7 @@ varying vec3 vObjN;
 uniform vec3 uBody; uniform vec3 uStripe; uniform vec3 uTrim; uniform vec3 uNum;
 uniform float uPattern; uniform float uHemOn; uniform float uHem; uniform float uW; uniform float uTop;
 uniform vec4 uBox; uniform sampler2D uFront; uniform sampler2D uBack;
-uniform float uNeckD; uniform float uNeckB; uniform float uNw; uniform float uV;
+uniform float uNeckD; uniform float uNeckB; uniform float uNw; uniform float uV; uniform float uShade; uniform float uMirror;
 float band(float v, float a, float b) { float e = 0.012; return smoothstep(a - e, a + e, v) * (1.0 - smoothstep(b - e, b + e, v)); }`,
       )
       .replace(
@@ -352,7 +366,7 @@ else if (uPattern > 6.5) { float k = ((uTop - y) / 3.24 - 0.38) / 0.118; m = (k 
 col = mix(col, uStripe, m);
 float hemLine = uHem - 0.05 + 0.13 * (x / uW) * (x / uW);
 col = mix(col, uTrim, uHemOn * (1.0 - smoothstep(hemLine + 0.15, hemLine + 0.17, y)));
-vec2 uv = vec2((x - uBox.x) / uBox.z, (y - uBox.y) / uBox.w);
+vec2 uv = vec2(((uMirror > 0.5 ? -x : x) - uBox.x) / uBox.z, (y - uBox.y) / uBox.w);
 float front = smoothstep(0.1, 0.35, vObjN.z);
 float back = smoothstep(0.1, 0.35, -vObjN.z);
 // the print canvases carry real colour: the name/number in the number colour, a team
@@ -374,11 +388,12 @@ float edgeF = uV > 0.5 ? uTop - uNeckD * (1.0 - k) : uTop - uNeckD * sqrt(max(0.
 float edgeB = uTop - uNeckB * sqrt(max(0.0, 1.0 - k * k));
 float inside = step(ax, uNw) * (vObjN.z > -0.5 ? step(edgeF, y) : step(edgeB, y));
 col = mix(col, vec3(0.008), inside);
+col *= uShade;
 vec4 diffuseColor = vec4( col, opacity );`,
       );
   };
   if (rest) torsoMat.defines = { ...(torsoMat.defines ?? {}), USE_REST: "" };
-  torsoMat.customProgramCacheKey = () => (rest ? "axiom-torso-v5-rest" : "axiom-torso-v5");
+  torsoMat.customProgramCacheKey = () => (rest ? "axiom-torso-v6-rest" : "axiom-torso-v6");
 
 
   // ---------- name / number ----------
@@ -950,7 +965,13 @@ export function buildJerseyFromModel(THREE: any, root: any, opts: { hanger?: boo
     else { m.geometry.computeBoundingBox(); bb.union(m.geometry.boundingBox); }
   }
 
-  const skin = createSkin(THREE, keep, { ...dims, nw: -1, cx: sleeved ? 0.44 : 0.33, ...(rest ? { edge: frontEdge(body) } : {}) }, bb, opts.textureSize ?? 1024, rest); // nw -1: the neck is a real opening
+  const skinDims = { ...dims, nw: -1, cx: sleeved ? 0.44 : 0.33, ...(rest ? { edge: frontEdge(body) } : {}) };
+  const skin = createSkin(THREE, keep, skinDims, bb, opts.textureSize ?? 1024, rest); // nw -1: the neck is a real opening
+  // the inside of the fabric (every part's inner face): its own dark lining, or a look of its own
+  // painted the same way (look.inside), made when first asked for
+  const lining = (byName.Lining ?? []).filter(m => m.geometry.attributes._rest);
+  const liningMat = new Map(lining.map(m => [m, m.material]));
+  let inner: ReturnType<typeof createSkin> | null = null;
   // a side stripe on shorts is narrower than on a shirt (the stripe starts at 0.75 of uW)
   if (layout === "shorts" || layout === "pants") skin.uniforms.uW.value = dims.W * 1.18;
   const weave = keep(weaveTexture(THREE));
@@ -1004,9 +1025,19 @@ export function buildJerseyFromModel(THREE: any, root: any, opts: { hanger?: boo
       mats.Pocket.color.copy(lin(THREE, c.body));
       mats.Cord.color.copy(lin(THREE, c.trim));
       applyFabric([skin.material, mats.Sleeve], look.fabric, weave);
+      if (look.inside && rest && lining.length) {
+        inner ??= createSkin(THREE, keep, skinDims, bb, opts.textureSize ?? 1024, rest, true);
+        inner.paint(look.inside, false);
+        applyFabric([inner.material], look.inside.fabric, weave);
+        for (const m of lining) m.material = inner.material;
+      } else {
+        inner?.cancel();
+        for (const m of lining) m.material = liningMat.get(m);
+      }
     },
     dispose() {
       skin.cancel();
+      inner?.cancel();
       for (const d of disposables) d.dispose?.();
     },
   };

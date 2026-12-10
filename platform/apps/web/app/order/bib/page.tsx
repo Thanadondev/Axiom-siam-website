@@ -269,18 +269,24 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   // ---------- the 3D bib: the side being coloured, wearing its drawn pieces
   useEffect(() => { if (step === "sideA") setSide3d(0); else if (step === "sideB") setSide3d(1); }, [step]);
   const at3d = product === "bib_r" ? side3d : 0;
-  const s3 = used[at3d];
   const sample = design.roster[0];
-  const look3d = useMemo<JerseyLook>(() => ({
-    colors: { body: s3.body, sleeve: s3.body, trim: s3.ribs ? s3.rib.neck : s3.body, stripe: s3.patternColor, number: s3.ink },
-    pattern: s3.pattern === "stripes" ? "stripes" : s3.pattern === "hoops" ? "bibHoops" : "none",
-    trim: s3.ribs ? "full" : "none",
-    fabric: "mesh",
-    // drawn by the pieces; the number still names the locker on the floor
-    name: "", number: sample?.number ?? "", font: "block", logo: null,
-    ...(s3.ribs ? { ribs: s3.rib } : {}),
-    ...(pieces?.sides[at3d] ? { prints: { ...pieces.sides[at3d], map: pieces.map } } : {}),
-  }), [s3, sample?.number, pieces, at3d]);
+  const look3d = useMemo<JerseyLook>(() => {
+    const lookOf = (i: number): JerseyLook => {
+      const s = sides[i];
+      return {
+        colors: { body: s.body, sleeve: s.body, trim: s.ribs ? s.rib.neck : s.body, stripe: s.patternColor, number: s.ink },
+        pattern: s.pattern === "stripes" ? "stripes" : s.pattern === "hoops" ? "bibHoops" : "none",
+        trim: s.ribs ? "full" : "none",
+        fabric: "mesh",
+        // drawn by the pieces; the number still names the locker on the floor
+        name: "", number: sample?.number ?? "", font: "block", logo: null,
+        ...(s.ribs ? { ribs: s.rib } : {}),
+        ...(pieces?.sides[i] ? { prints: { ...pieces.sides[i], map: pieces.map } } : {}),
+      };
+    };
+    // inside: a reversible bib's other side; a one-sided bib's own print, through the mesh
+    return { ...lookOf(at3d), inside: lookOf(product === "bib_r" ? 1 - at3d : at3d) };
+  }, [sides, sample?.number, pieces, at3d, product]);
 
   // ---------- actions
   async function onLogo(f?: File | null) {
