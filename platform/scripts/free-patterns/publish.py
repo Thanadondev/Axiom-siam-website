@@ -22,11 +22,19 @@ PRODUCTS = [
     ("04_Bib", "bib"),
     ("05_Raglan-Shirt", "raglan-shirt"),
     ("06_Shirt-2021", "shirt-2021"),
+    ("07_Drawstring-Bag", "drawstring-bag"),  # build_bag.jsx
 ]
 
 RANK = {**{str(n): i for i, n in enumerate(range(100, 170, 10))},
         "XS": 10, "S": 11, "M": 12, "L": 13, "XL": 14, "XL-2L": 14, "2L": 14, "XXL": 15, "XXL-3L": 15, "3L": 15,
         "4L": 16, "5L": 17, "6L": 18, "7L": 19, "Special-M": 20, "Special-L": 21}
+
+
+def rank(size):
+    """garment sizes by RANK; bag sizes "30x40" (cm) by width, then height"""
+    if m := re.fullmatch(r"(\d+)x(\d+)", size):
+        return (100, int(m[1]), int(m[2]))
+    return (RANK[size], 0, 0) if size in RANK else None
 
 
 def main(src_root):
@@ -35,9 +43,10 @@ def main(src_root):
     for folder, slug in PRODUCTS:
         d = os.path.join(src_root, folder)
         dst = os.path.join(PUBLIC, slug)
-        if os.path.isdir(dst):
-            shutil.rmtree(dst)  # only ever our own generated copy
-        os.makedirs(dst)
+        os.makedirs(dst, exist_ok=True)
+        for f in os.listdir(dst):  # only ever our own generated copy; examples/ is kept (pictures, added by hand)
+            if f != "examples":
+                os.remove(os.path.join(dst, f))
         prefix = folder.split("_", 1)[1]  # e.g. "Reversible-Bib_CB-005"
         sizes = []
         for pdf in glob.glob(os.path.join(d, prefix + "_*.pdf")):
@@ -59,9 +68,9 @@ def main(src_root):
                 size=size, base=base, widthMm=round(w_mm), heightMm=round(h_mm), a4Sheets=sheets,
                 kb=dict(pdf=os.path.getsize(pdf) // 1024, a4=os.path.getsize(a4) // 1024, ai=os.path.getsize(ai) // 1024),
             ))
-        if size_unknown := [s["size"] for s in sizes if s["size"] not in RANK]:
+        if size_unknown := [s["size"] for s in sizes if rank(s["size"]) is None]:
             sys.exit(f"unknown size names {size_unknown} in {folder}")
-        sizes.sort(key=lambda s: RANK[s["size"]])
+        sizes.sort(key=lambda s: rank(s["size"]))
         out.append(dict(slug=slug, sizes=sizes))
         print(f"{slug:15} {len(sizes):2} sizes")
 

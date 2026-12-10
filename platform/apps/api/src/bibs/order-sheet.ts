@@ -1,9 +1,9 @@
 import { Resvg } from "@resvg/resvg-js";
 import * as jpeg from "jpeg-js";
-import { drawPiece, frontNumber, logoBox, moveShapes, sponsorBoxes, teamCy, type Art, type Shape } from "./draw";
+import { drawPiece, frontNumber, logoBox, moveShapes, scaleOf, sponsorBoxes, teamCy, type Art, type Shape } from "./draw";
 import { frontLayout, LAYOUT, type BibDesign, type SideLook } from "./design";
 import { parsePath, pathData, type Seg } from "./path";
-import { BASE_WIDTH, piecesFor, ribsFor, SIZE_NAME, TEMPLATE, type BibSize, type Part } from "./template";
+import { armpitY, BASE_WIDTH, piecesFor, ribsFor, SIZE_NAME, TEMPLATE, type BibSize, type Part, type Piece } from "./template";
 import { cmykText, ink, inkText, tintPng } from "./color";
 import { textShape } from "./text";
 
@@ -70,6 +70,33 @@ export function svgShapes(shapes: Shape[], ids: { n: number }): { defs: string; 
   return { defs, body };
 }
 
+/** one piece on its own, in mm, nothing outside its cut line: what the 3D view lays on the model */
+export function pieceSvg(p: { w: number; h: number }, shapes: Shape[]): string {
+  const { defs, body } = svgShapes(shapes, { n: 0 });
+  const r = (v: number) => Math.round(v * 100) / 100;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${r(p.w * 2)}" height="${r(p.h * 2)}" viewBox="0 0 ${r(p.w)} ${r(p.h)}"><defs>${defs}</defs>${body}</svg>`;
+}
+
+/**
+ * A piece as the designer's 3D bib wears it: the model is sewn from the M pieces (draw.ts KIT), so
+ * any other size is stretched onto the M's shape first: across to the M's width, and down in two
+ * bands that meet at the armpit, so its armholes lie on the model's. Only the 3D view: the print
+ * files and the order sheet keep the size's own shape.
+ */
+export function kitPieceSvg(p: Piece, m: Piece, shapes: Shape[]): string {
+  if (Math.abs(p.w - m.w) < 0.01 && Math.abs(p.h - m.h) < 0.01) return pieceSvg(p, shapes);
+  const { defs, body } = svgShapes(shapes, { n: 0 });
+  const r = (v: number) => Math.round(v * 10000) / 10000;
+  const a = armpitY(p), am = armpitY(m), sx = m.w / p.w;
+  const band = (id: string, y0: number, y1: number, from: number, to: number) => {
+    const sy = (y1 - y0) / (to - from);
+    return `<clipPath id="${id}"><rect x="0" y="${r(y0)}" width="${r(m.w)}" height="${r(y1 - y0)}"/></clipPath>`
+      + `<g clip-path="url(#${id})"><use href="#kit-art" transform="translate(0 ${r(y0)}) scale(${r(sx)} ${r(sy)}) translate(0 ${r(-from)})"/></g>`;
+  };
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${r(m.w * 2)}" height="${r(m.h * 2)}" viewBox="0 0 ${r(m.w)} ${r(m.h)}">`
+    + `<defs>${defs}<g id="kit-art">${body}</g></defs>${band("kit-top", 0, am, 0, a)}${band("kit-low", am, m.h, a, p.h)}</svg>`;
+}
+
 export const label = (text: string, h: number, at: Parameters<typeof textShape>[3], fill: string, out: Shape[]) => {
   const t = textShape(text, "label", { h }, at, 1);
   if (t) out.push({ kind: "path", segs: t.segs, fill });
@@ -127,7 +154,7 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
       // the print sizes, as on the team's sheets
       const R = x0 + p.w * s + 24;
       if (part === "front") {
-        const F = frontLayout(!!art.logoLeft, !!art.logoCenter);
+        const F = frontLayout(!!art.logoLeft, !!art.logoCenter, !!art.numberRight);
         // the note of whatever is on the viewer's left sits left of the piece, as on the team's sheets; the other's right
         const note = (text: string, it: { cx: number; top: number }, reach: number, left = it.cx < 0.5) => {
           const y = y0 + (it.top * p.h + 42 * k) * s;
@@ -138,24 +165,28 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
         const fn = art.show.frontNumber && art.number ? frontNumber(p, art) : null;
         // a number in the middle points out on the side away from the logo
         if (fn) note(`H${Math.round(fn.box.h)}mm`, { cx: (fn.box.x + fn.box.w / 2) / p.w, top: art.numberCenter ? fn.box.y / p.h : F.number.top },
-          art.numberCenter ? fn.box.w / 2 / k + 6 : art.logoLeft ? 45 : 30, art.numberCenter ? !art.logoLeft : undefined);
+          art.numberCenter ? fn.box.w / 2 / k + 6 : F.number.cx > 0.5 ? 45 : 30, art.numberCenter ? !art.logoLeft : undefined);
         const lb = logoBox(p, art);
         // a logo under the middle number: its own size and place (bigger there); else as on the team's sheets
         if (lb && art.logoCenter && art.numberCenter) note(`H${Math.round(lb.h)}mm`, { cx: 0.5, top: lb.y / p.h }, lb.w / 2 / k + 6, false);
-        else if (lb && art.logo) note(`H${Math.round(F.logo.h * k * (art.logo.scale ?? 1))}mm`, F.logo, art.logoCenter ? 62 : art.logoLeft ? 30 : 45);
+        // (a logo in the middle points out on the side away from the number beside it)
+        else if (lb && art.logo) note(`H${Math.round(F.logo.h * k * (art.logo.scale ?? 1))}mm`, F.logo, art.logoCenter ? 62 : art.logoLeft ? 30 : 45,
+          art.logoCenter ? !!art.numberRight && !art.numberCenter : undefined);
         // the sponsors: their printed size, out to their own side of the piece
         for (const sb of sponsorBoxes(p, art)) {
           const y = y0 + (sb.y + sb.h / 2) * s;
           callout(out, `${Math.round(sb.w)}x${Math.round(sb.h)}mm`, { x: x0 + (sb.slot === "left" ? sb.x : sb.x + sb.w) * s, y }, { x: sb.slot === "left" ? x0 - 24 : R, y });
         }
         const tcy = teamCy(p, art);
-        if (art.show.frontTeam && d.team) callout(out, `W${Math.round(F.team.w * k)}mm`, { x: x0 + (0.5 * p.w + 165 * k) * s, y: y0 + tcy * s }, { x: R + 30, y: y0 + tcy * s + 50 * k * s });
+        const tg = scaleOf(art, "team");
+        if (art.show.frontTeam && d.team) callout(out, `W${Math.round(F.team.w * tg * k)}mm`, { x: x0 + (0.5 * p.w + 165 * tg * k) * s, y: y0 + tcy * s }, { x: R + 30, y: y0 + tcy * s + 50 * k * s });
       } else {
         const B = LAYOUT.back;
-        if (art.show.backName && art.name) callout(out, `H${Math.round(B.name.h * k)}mm`, { x: x0 + (0.5 * p.w + 120 * k) * s, y: y0 + (B.name.top * p.h + 17 * k) * s }, { x: R, y: y0 + (B.name.top * p.h + 17 * k) * s });
+        const ng = scaleOf(art, "backName"), bg = scaleOf(art, "backNumber");
+        if (art.show.backName && art.name) callout(out, `H${Math.round(B.name.h * ng * k)}mm`, { x: x0 + (0.5 * p.w + 120 * k) * s, y: y0 + (B.name.top * p.h + 17 * ng * k) * s }, { x: R, y: y0 + (B.name.top * p.h + 17 * ng * k) * s });
         // the sponsors under the number: each one's printed size under it (leaders out to the side would cross the others)
         for (const sb of sponsorBoxes(p, art, "back")) label(`${Math.round(sb.w)}x${Math.round(sb.h)}mm`, 15, { cx: x0 + (sb.x + sb.w / 2) * s, top: y0 + (sb.y + sb.h) * s + 8 }, GREEN, out);
-        if (art.show.backNumber && art.number) callout(out, `H${Math.round(B.number.h * k)}mm`, { x: x0 + (0.5 * p.w + 120 * k) * s, y: y0 + (B.number.top * p.h + 100 * k) * s }, { x: R, y: y0 + (B.number.top * p.h + 100 * k) * s });
+        if (art.show.backNumber && art.number) callout(out, `H${Math.round(B.number.h * bg * k)}mm`, { x: x0 + (0.5 * p.w + 120 * bg * k) * s, y: y0 + (B.number.top * p.h + 100 * bg * k) * s }, { x: R, y: y0 + (B.number.top * p.h + 100 * bg * k) * s });
       }
     });
   });
@@ -165,11 +196,14 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
     const look = d.sides[row];
     const rx = W - 305, ry = top + row * rowH + (row ? pieceH * 0.1 : pieceH * 0.62);
     const title = reversible ? `RIB COLOUR (${row ? "REVERSE" : "FRONT SIDE"})` : "RIB COLOUR";
+    // which printer's chart this side's colours were picked from, under its box
+    const from = (boxH: number) => d.printer && label(`${reversible ? `Side ${side} colours` : "Colours"} : ${d.printer.toUpperCase()} chart`, 14, { cx: rx + 145, top: ry + boxH + 10 }, RED, out);
     if (!look.rib) {
       out.push({ kind: "path", segs: box(rx, ry, 290, 84), stroke: RED, width: 3, fill: "#ffffff" });
       out.push({ kind: "path", segs: box(rx, ry, 290, 36), fill: RED });
       label(title, 16, { cx: rx + 145, cy: ry + 18 }, "#ffffff", out);
       label("No rib bands", 18, { x: rx + 18, cy: ry + 60 }, INK, out);
+      from(84);
       return;
     }
     const rib = look.rib;
@@ -180,15 +214,16 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
       const y = ry + 56 + i * 58;
       out.push({ kind: "path", segs: box(rx + 18, y, 44, 44), fill: rib[z], stroke: "#bcbec0", width: 2 });
       label(z === "neck" ? "Neck" : z === "arm" ? "Sleeves" : "Hem", 18, { x: rx + 76, top: y + 2 }, INK, out);
-      label(rib[z] === look.body ? "Same as body" : inkText(rib[z]), 13, { x: rx + 72, top: y + 26 }, MUTE, out);
+      label(rib[z] === look.body ? "Same as body" : inkText(rib[z], undefined, d.printer), 13, { x: rx + 72, top: y + 26 }, MUTE, out);
     });
+    from(230);
   });
 
   // ---- footer
   const fy = H - 230;
   // colours off the factory chart, as converted, so the team can check them
   const off = [...new Set(d.sides.flatMap(sd => [sd.body, sd.patternColor, sd.ink, sd.inkOutline, sd.rib?.neck, sd.rib?.arm, sd.rib?.hem]))]
-    .filter((h): h is string => !!h).map(h => ink(h)).filter(i => !i.onChart);
+    .filter((h): h is string => !!h).map(h => ink(h, undefined, d.printer)).filter(i => !i.onChart);
   const notes = [...(meta.notes ?? [])];
   if (off.length) notes.push(`Off-chart colours, converted: ${off.map(i => `${i.hex.toUpperCase()} → ${cmykText(i.cmyk)}`).join("   ")}`);
   notes.reverse().forEach((n, i) => label(n, 18, { x: 28, bottom: fy - 16 - i * 28 }, RED, out));
@@ -197,7 +232,7 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
   const total = Object.values(counts).reduce((a, b) => a + (b ?? 0), 0);
   const bySize = (Object.keys(counts) as BibSize[]).map(z => `${SIZE_NAME[z]} ${counts[z]}`).join(" · ");
   label(`${product} x ${total} pcs  (${bySize})`, 36, { cx: W / 2, top: fy + 112 }, RED, out);
-  label(`Fabric : ${meta.fabric ?? (d.kit?.fabric ? `${d.kit.fabric === "mesh" ? "Mesh" : d.kit.fabric} full sublimation` : "Mesh full sublimation")}      Brand : ${meta.brand ?? "OEM"}      Pattern : ${TEMPLATE.code}`, 30, { cx: W / 2, top: fy + 172 }, RED, out);
+  label(`Fabric : ${meta.fabric ?? (d.kit?.fabric ? `${d.kit.fabric === "mesh" ? "Mesh" : d.kit.fabric} full sublimation` : "Mesh full sublimation")}      Brand : ${meta.brand ?? "OEM"}      Pattern : ${TEMPLATE.code}${d.printer ? `      Printer : ${d.printer.toUpperCase()}` : ""}`, 30, { cx: W / 2, top: fy + 172 }, RED, out);
 
   const ids = { n: 0 };
   const { defs, body } = svgShapes(out, ids);

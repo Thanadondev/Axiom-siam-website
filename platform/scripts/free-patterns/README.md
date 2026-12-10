@@ -11,10 +11,12 @@ one file per size and given away on `/patterns`. Made 2026-11-30.
    sample customer art and frames are dropped), packed 1.5 m wide, to `art/plan.json`. Per-file rules are in `PRODUCTS`.
 4. `cscript run.vbs build.jsx`: `<Product>_<size>.ai` + `.pdf` at 1:1 with an "Info" layer (title, 100 mm square),
    into `Desktop\Axiom Free Patterns\<nn_Product>\`.
+   The drawstring bag has no source pattern: `cscript run.vbs build_bag.jsx` draws it into `<out>\07_Drawstring-Bag\`.
 5. `python -P tile_a4.py "<out>"`: `A4\<name>_A4.pdf`, a map page then numbered A4 sheets at 1:1.
 6. `python -P sheet.py "<out>" "<out>\00_Overview"`: an overview picture per product.
 7. From `platform/`: `python -P scripts/free-patterns/publish.py "<out>"` copies the files to
-   `apps/web/public/patterns/<slug>/` and writes `apps/web/lib/free-patterns.data.ts`.
+   `apps/web/public/patterns/<slug>/` (keeping each `examples/` folder of hand-picked pictures) and writes
+   `apps/web/lib/free-patterns.data.ts`.
    Names and texts on the page: `apps/web/lib/free-patterns.ts`.
 
 Illustrator's canvas is about 5.78 m, centred on a new document's first artboard: `build.jsx` centres each

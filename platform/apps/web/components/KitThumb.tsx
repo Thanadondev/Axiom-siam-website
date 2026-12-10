@@ -1,4 +1,5 @@
-import type { Kit, KitColors, PatternId } from "../lib/kits";
+import type { Kit, KitColors } from "../lib/kits";
+import type { LookPattern as PatternId } from "../lib/jersey3d";
 
 /**
  * Flat jersey drawing in a kit's colours. Used for collection cards and as the
@@ -60,6 +61,9 @@ function Stripes({ p, color }: { p: PatternId; color: string }) {
   if (p === "chest") return <path d="M40 170 L360 170 L360 210 L40 210 Z" fill={color} />;
   if (p === "side") return <path d="M0 0 L112 0 L84 440 L0 440 Z M288 0 L400 0 L400 440 L316 440 Z" fill={color} />;
   if (p === "pin") return <path d="M142 0 L150 0 L150 440 L142 440 Z M180 0 L188 0 L188 440 L180 440 Z M212 0 L220 0 L220 440 L212 440 Z M250 0 L258 0 L258 440 L250 440 Z" fill={color} />;
+  // the bib designer's own: 7 stripes across (2nd, 4th, 6th), 5 hoops from under the arms (1st, 3rd, 5th)
+  if (p === "stripes") return <path d="M57 0 L114 0 L114 440 L57 440 Z M171 0 L229 0 L229 440 L171 440 Z M286 0 L343 0 L343 440 L286 440 Z" fill={color} />;
+  if (p === "bibHoops") return <path d="M0 167 L400 167 L400 219 L0 219 Z M0 271 L400 271 L400 323 L0 323 Z M0 375 L400 375 L400 427 L0 427 Z" fill={color} />;
   if (p === "hoops") return <path d="M0 150 L400 150 L400 190 L0 190 Z M0 240 L400 240 L400 280 L0 280 Z M0 330 L400 330 L400 370 L0 370 Z" fill={color} />;
   return null;
 }

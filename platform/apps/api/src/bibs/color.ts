@@ -1,29 +1,34 @@
 import UPNG from "@pdf-lib/upng";
 import CHART from "./dtp-chart.json";
+import STARJET4H from "./charts/starjet4h.json";
 import FACTORY from "./factory-cmyk.json";
 
 /**
- * The factory prints from CMYK only. Colours picked on the website come from
- * its DTP chart (the same 280 swatches the kit studio offers), so each one maps
- * to the chart's exact CMYK. A colour typed in off the chart is converted as
- * the factory's Illustrator would (factoryCmyk) and reported, so the graphics
- * team can check it.
+ * The factory prints from CMYK only. Colours picked on the website come from a
+ * colour chart, so each one maps to the chart's exact CMYK: the printer's own
+ * chart when it has one (charts/, made by scripts/printer-chart.py), else the
+ * DTP chart (the same 280 swatches the kit studio offers). A colour typed in
+ * off the chart is converted as the factory's Illustrator would (factoryCmyk)
+ * and reported, so the graphics team can check it.
  */
 export type Cmyk = [number, number, number, number]; // 0–100 each
 
-const chart = (CHART as { colors: Record<string, string> }).colors;
-const numbers = (CHART as { numbers?: Record<string, string> }).numbers ?? {};
+type Chart = { colors: Record<string, string>; numbers?: Record<string, string> };
+const chart = (CHART as Chart).colors;
+/** the printers with a chart of their own (bibs/design.ts PRINTERS); the others print from the DTP chart */
+const CHARTS: Record<string, Chart> = { starjet4h: STARJET4H as Chart };
+const chartOf = (printer?: string): Chart => (printer && CHARTS[printer]) || (CHART as Chart);
 
-/** the swatch's number on the paper chart ("0031"), for the team to find it */
-export const chartNumber = (hex: string): string | undefined => numbers[hex.toLowerCase()];
+/** the swatch's number on the paper chart ("0031") the colour was picked from, for the team to find it */
+export const chartNumber = (hex: string, printer?: string): string | undefined => chartOf(printer).numbers?.[hex.toLowerCase()];
 
 /** a design's own inks: the CMYK the customer typed in, by the screen colour the designer shows for it */
 export type OwnInks = Record<string, Cmyk>;
 
 /** how the order sheet names an ink: "0031 C0 M75 Y100 K0" on the chart, else its CMYK */
-export const inkText = (hex: string, own?: OwnInks) => {
-  const i = ink(hex, own);
-  const n = i.own ? undefined : chartNumber(hex);
+export const inkText = (hex: string, own?: OwnInks, printer?: string) => {
+  const i = ink(hex, own, printer);
+  const n = i.own || !i.onChart ? undefined : chartNumber(hex, printer);
   const t = cmykText(i.cmyk);
   return n ? `${n}  ${t}` : t;
 };
@@ -83,14 +88,22 @@ export function factoryCmyk(hex: string): Cmyk {
 
 export interface Ink { hex: string; cmyk: Cmyk; onChart: boolean; /** typed in by the customer: printed exactly, not reported */ own?: boolean }
 
-export function ink(hex: string, own?: OwnInks): Ink {
+/**
+ * The ink a colour prints with, from the chart of the printer it was picked for (`printer`, a
+ * design's printer). A DTP-chart colour in a design for a printer with its own chart (picked
+ * before that chart was here) keeps the DTP chart's CMYK, but is reported like a colour off the
+ * chart: that printer's chart doesn't have it.
+ */
+export function ink(hex: string, own?: OwnInks, printer?: string): Ink {
   const h = hex.toLowerCase();
   const typed = own?.[h];
   if (typed) return { hex: h, cmyk: typed, onChart: true, own: true };
   // the fabric itself: no ink
   if (h === "#ffffff") return { hex: h, cmyk: [0, 0, 0, 0], onChart: true };
-  const c = chart[h] ? parseCmyk(chart[h]) : null;
-  return c ? { hex: h, cmyk: c, onChart: true } : { hex: h, cmyk: factoryCmyk(h), onChart: false };
+  const mine = chartOf(printer).colors[h];
+  if (mine) return { hex: h, cmyk: parseCmyk(mine)!, onChart: true };
+  const dtp = chart[h] ? parseCmyk(chart[h]) : null;
+  return { hex: h, cmyk: dtp ?? factoryCmyk(h), onChart: false };
 }
 
 /**
@@ -124,11 +137,11 @@ export function pngToRgb(png: Uint8Array): { w: number; h: number; rgb: Uint8Arr
  * one ink, as the kit studio prints the Axiom mark or a team logo when asked.
  * Print: the ink's own CMYK, every pixel; preview: a PNG in that colour.
  */
-export function tintCmyk(png: Uint8Array, hex: string): { w: number; h: number; cmyk: Uint8Array; alpha: Uint8Array } {
+export function tintCmyk(png: Uint8Array, hex: string, printer?: string): { w: number; h: number; cmyk: Uint8Array; alpha: Uint8Array } {
   const img = UPNG.decode(png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength) as ArrayBuffer);
   const rgba = new Uint8Array(UPNG.toRGBA8(img)[0]);
   const n = img.width * img.height;
-  const c = ink(hex).cmyk.map(v => Math.round((v / 100) * 255));
+  const c = ink(hex, undefined, printer).cmyk.map(v => Math.round((v / 100) * 255));
   const cmyk = new Uint8Array(n * 4);
   const alpha = new Uint8Array(n);
   for (let i = 0; i < n; i++) {

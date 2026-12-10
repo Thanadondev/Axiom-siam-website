@@ -3,10 +3,10 @@ import { PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { unzipSync, strFromU8 } from "fflate";
 import { parsePath, bounds, pathData } from "./path";
 import { textShape, FONT_IDS } from "./text";
-import { BibDesignSchema, LAYOUT } from "./design";
-import { drawPiece, frontNumber, edgeX, logoBox, sponsorBoxes, teamCy, FRONT_NUMBER_CLEAR } from "./draw";
+import { BibDesignSchema, LAYOUT, PRINTERS, TEXT_SCALE } from "./design";
+import { drawPiece, frontNumber, edgeX, logoBox, sponsorBoxes, teamCy, teamText, FRONT_NUMBER_CLEAR } from "./draw";
 import { factoryCmyk, ink } from "./color";
-import { piecesFor, hasRibs, ribsFor, layoutFor, deriveRibs, BIB_SIZES, TEMPLATE, RIB_BAND, HEM_BAND } from "./template";
+import { piecesFor, hasRibs, ribsFor, layoutFor, deriveRibs, armpitY, BIB_SIZES, TEMPLATE, RIB_BAND, HEM_BAND } from "./template";
 import { buildBibJob } from "./job";
 
 // colours off the factory's DTP chart
@@ -180,6 +180,13 @@ describe("paths and outlined text", () => {
           expect(l.x - (b.x + b.w), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.logo * k - 0.5);
           expect(b.x - edgeX(cut, b.y, b.y + b.h, "left", p.w / 2), at).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
           if (number.length < 3) expect(b.h, at).toBeGreaterThan(40 * k); // three digits beside a wide logo get small: the page says so
+          // numberRight: the same on the right, as high and as big (the piece is symmetric)
+          const r = bounds(frontNumber(p, { ...a, numberRight: true })!.segs)!;
+          expect(r.x - (l.x + l.w), `${at} numberRight`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.logo * k - 0.5);
+          expect(edgeX(cut, r.y, r.y + r.h, "right", p.w / 2) - (r.x + r.w), `${at} numberRight`).toBeGreaterThanOrEqual(FRONT_NUMBER_CLEAR.edge * k - 0.5);
+          expect(r.y, `${at} numberRight`).toBeCloseTo(b.y, 0);
+          expect(r.h, `${at} numberRight`).toBeGreaterThan(b.h * 0.9);
+          expect(logoBox(p, { ...a, numberRight: true }), `${at} numberRight`).toEqual(l);
         }
       }
     }
@@ -209,6 +216,53 @@ describe("paths and outlined text", () => {
       expect(drawPiece(p, "front", look("#ffffff"), one).filter(s => s.kind === "image")).toHaveLength(1);
       expect(drawPiece(piecesFor(size, "A").back!, "back", look("#ffffff"), one).filter(s => s.kind === "image")).toHaveLength(0);
     }
+  });
+
+  it("the lettering made bigger or smaller, within TEXT_SCALE, still clears the armholes, the logo, the sponsors and each other", () => {
+    const logo = { png: new Uint8Array(0), w: 1300, h: 1000 }, sp = { png: new Uint8Array(0), w: 3000, h: 1000 };
+    const ends = (i: keyof typeof TEXT_SCALE) => [TEXT_SCALE[i].min, TEXT_SCALE[i].max];
+    const ink = (shapes: ReturnType<typeof drawPiece>) => shapes.filter(x => x.kind === "path" && x.fill === YELLOW);
+    for (const size of BIB_SIZES) {
+      const [f, bk] = [piecesFor(size, "A").front!, piecesFor(size, "A").back!];
+      const k = f.w / TEMPLATE.sizes.M.A!.front.w, cut = parsePath(f.cut), bcut = parsePath(bk.cut);
+      for (const team of ends("team")) for (const frontNum of ends("frontNumber")) for (const [logoCenter, numberCenter] of [[false, false], [false, true], [true, false], [true, true]]) for (const number of ["7", "188"]) {
+        const a = { ...art, number, team: "SAGINUMA FC", logo, logoCenter, numberCenter, textScale: { team, frontNumber: frontNum }, sponsors: { left: sp, right: sp } };
+        const at = `${size} team ${team} number ${frontNum} ${number}${logoCenter ? " logoCenter" : ""}${numberCenter ? " numberCenter" : ""}`;
+        const n = bounds(frontNumber(f, a)!.segs)!;
+        const t = bounds(teamText(f, a)!.segs)!;
+        // the size asked for, unless the number has to get narrower to fit
+        if (number === "7") expect(n.h, at).toBeCloseTo(85 * frontNum * k, 0);
+        const apart = (b: { x: number; y: number; w: number; h: number }) => Math.max(b.x - (t.x + t.w), t.x - (b.x + b.w), b.y - (t.y + t.h), t.y - (b.y + b.h));
+        expect(apart(n), at).toBeGreaterThanOrEqual(10 * k);
+        const l = logoBox(f, a)!;
+        expect(apart(l), at).toBeGreaterThanOrEqual(10 * k);
+        for (const b of sponsorBoxes(f, a)) expect(apart(b), at).toBeGreaterThanOrEqual(10 * k);
+        expect(t.y - f.neckDepth, at).toBeGreaterThanOrEqual(5 * k);
+        expect(t.x - edgeX(cut, t.y, t.y + t.h, "left", f.w / 2), at).toBeGreaterThanOrEqual(20 * k);
+        expect(edgeX(cut, t.y, t.y + t.h, "right", f.w / 2) - (t.x + t.w), at).toBeGreaterThanOrEqual(20 * k);
+      }
+      for (const backName of ends("backName")) for (const backNumber of ends("backNumber")) {
+        const a = { ...art, name: "WATANABE", number: "88", textScale: { backName, backNumber }, sponsors: { backLeft: sp, backCenter: sp, backRight: sp } };
+        const at = `${size} name ${backName} number ${backNumber}`;
+        const name = bounds(ink(drawPiece(bk, "back", look("#ffffff", false), { ...a, show: { ...art.show, backNumber: false } })).flatMap(x => x.kind === "path" ? x.segs : []))!;
+        const num = bounds(ink(drawPiece(bk, "back", look("#ffffff", false), { ...a, show: { ...art.show, backName: false } })).flatMap(x => x.kind === "path" ? x.segs : []))!;
+        expect(num.h, at).toBeCloseTo(200 * backNumber * k, 0);
+        expect(num.y - (name.y + name.h), at).toBeGreaterThanOrEqual(15 * k);
+        expect(name.y - bk.neckDepth, at).toBeGreaterThanOrEqual(5 * k);
+        for (const b of sponsorBoxes(bk, a, "back")) {
+          expect(b.y - (num.y + num.h), at).toBeGreaterThanOrEqual(15 * k);
+          expect(bk.h - (b.y + b.h), at).toBeGreaterThanOrEqual(HEM_BAND + 10);
+        }
+        for (const b of [name, num]) {
+          expect(b.x - edgeX(bcut, b.y, b.y + b.h, "left", bk.w / 2), at).toBeGreaterThanOrEqual(20 * k);
+          expect(edgeX(bcut, b.y, b.y + b.h, "right", bk.w / 2) - (b.x + b.w), at).toBeGreaterThanOrEqual(20 * k);
+        }
+      }
+    }
+    // the design takes sizes inside TEXT_SCALE only
+    expect(BibDesignSchema.parse(design({ textScale: { team: 1.2, backNumber: 0.8 } })).textScale).toEqual({ team: 1.2, backNumber: 0.8 });
+    expect(BibDesignSchema.parse(design()).textScale).toEqual({});
+    expect(BibDesignSchema.safeParse(design({ textScale: { frontNumber: 2 } })).success).toBe(false);
   });
 
   it("sponsors on the back sit in a row under the number: inside the piece, apart, clear of the number and the hem band", () => {
@@ -284,6 +338,22 @@ describe("colour", () => {
     expect(inkText("#f26522")).toBe("0031  C0 M75 Y100 K0");
     expect(inkText("#123456")).toMatch(/^C/); // off the chart: no number
   });
+
+  it("prints a STARJET4H design from that printer's own chart (ST4h.ai): shown as it comes out (SHOW SCREEN), printed with its MASTER CMYK; the other printers from the DTP chart", async () => {
+    const { chartNumber, inkText } = await import("./color");
+    // 0001 comes out a deeper yellow (#ffe900) from plain Y100; 0161 navy; 0339 a grey from K20
+    expect(ink("#ffe900", undefined, "starjet4h")).toEqual({ hex: "#ffe900", cmyk: [0, 0, 100, 0], onChart: true });
+    expect(inkText("#18235c", undefined, "starjet4h")).toBe("0161  C100 M75 Y0 K5");
+    expect(ink("#a3abb7", undefined, "starjet4h").cmyk).toEqual([0, 0, 0, 20]);
+    expect(chartNumber("#fff200", "starjet4h")).toBe("0002");
+    expect(chartNumber("#fff200")).toBe("0001");
+    // a DTP colour picked for the STARJET4H before it had its chart: the DTP CMYK, reported
+    expect(ink("#f26522", undefined, "starjet4h")).toEqual({ hex: "#f26522", cmyk: [0, 75, 100, 0], onChart: false });
+    expect(inkText("#f26522", undefined, "starjet4h")).toBe("C0 M75 Y100 K0");
+    // a printer without its own chart yet
+    expect(inkText("#f26522", undefined, "fox2h")).toBe("0031  C0 M75 Y100 K0");
+    expect(ink("#ffe900", undefined, "fox2h").onChart).toBe(false);
+  });
 });
 
 describe("design", () => {
@@ -292,6 +362,12 @@ describe("design", () => {
     expect(BibDesignSchema.safeParse(design({ sides: [look(BLACK)] })).success).toBe(false);
     expect(BibDesignSchema.safeParse(design({ product: "bib_n", sides: [look(BLACK, false)] })).success).toBe(true);
     expect(BibDesignSchema.safeParse(design({ roster: [{ name: "X", number: "1234", size: "M" }] })).success).toBe(false);
+  });
+
+  it("names the printer it was designed for, one of the factory's four; a design without one still goes", () => {
+    for (const p of PRINTERS) expect(BibDesignSchema.parse(design({ printer: p })).printer).toBe(p);
+    expect(BibDesignSchema.parse(design()).printer).toBeUndefined();
+    expect(BibDesignSchema.safeParse(design({ printer: "fox8h" })).success).toBe(false);
   });
 
   it("draws the bands, clipped to the cut line, only on a side that has them", () => {
@@ -325,7 +401,7 @@ describe("the job package", () => {
   });
 
   it("one CMYK print file per bib, order sheet per size, name list, design", async () => {
-    const job = await buildBibJob(design(), { ref: "AX-261111-T1", date: new Date(2026, 10, 11) });
+    const job = await buildBibJob(design({ printer: "fox2h" }), { ref: "AX-261111-T1", date: new Date(2026, 10, 11) });
     expect(job.name).toBe("AX-261111-T1 R-bib (M XXL) SAGINUMA FC");
     expect(job.counts).toEqual({ M: 2, XXL: 1 });
     expect(job.offChart).toEqual([]);
@@ -350,6 +426,8 @@ describe("the job package", () => {
     const sheet = strFromU8(unzipSync(files[`${job.name}/${job.name}.xlsx`])["xl/worksheets/sheet1.xml"]);
     expect(sheet).toContain("TAICHI");
     expect(sheet.indexOf(">SORA<")).toBeLessThan(sheet.indexOf(">TAICHI<")); // by number within a size
+    // the printer travels with the design, for the print floor
+    expect(JSON.parse(strFromU8(files[`${job.name}/${job.name}_design.json`])).design.printer).toBe("fox2h");
   }, 30_000);
 
   it("the logo goes in as an RGB picture, for Illustrator to make CMYK with the factory's settings", async () => {
@@ -451,4 +529,52 @@ describe("the kit studio's basketball singlet, on the bib template", async () =>
     const json = JSON.parse(strFromU8(z[`${job.name}/${job.name}_design.json`]));
     expect(json.design.kit).toMatchObject({ id: "bib", code: "BK-03" });
   }, 30_000);
+});
+
+describe("the bib designer's 3D view", () => {
+  it("gets each side's front and back on their own, as the sheet draws them, and the model's map", async () => {
+    const { BibJobService } = await import("./bib-jobs.service");
+    const { KIT } = await import("./draw");
+    const svc = new BibJobService(null as any, null as any);
+    const plain = await svc.sheet(design(), undefined);
+    expect(plain).not.toHaveProperty("pieces");
+    const r = await svc.sheet(design({ sides: [{ ...look(PURPLE), pattern: "stripes", patternColor: YELLOW }, look("#ffffff", false)] }), undefined, "M", true) as any;
+    expect(r.size).toBe("M");
+    expect(r.pieces.map).toEqual(KIT);
+    expect(r.pieces.sides).toHaveLength(2);
+    const p = piecesFor("M", "A").front;
+    const front = r.pieces.sides[0].front as string;
+    expect(front).toContain(`viewBox="0 0 ${Math.round(p.w * 100) / 100} ${Math.round(p.h * 100) / 100}"`);
+    expect(front).toContain(`fill="${PURPLE}"`);
+    expect(front).toContain(`fill="${YELLOW}"`); // the stripes and the ink
+    expect(front).not.toContain("PREVIEW"); // no sheet furniture: the piece alone
+    // side B is the white reverse, without ribs
+    expect(r.pieces.sides[1].back).toContain(`fill="#ffffff"`);
+    expect(r.pieces.sides[1].back).not.toContain(`fill="${BLACK}"`);
+  });
+
+  it("lays every size on the model's shape (the M's): its armpit where the M's is, across the M's width", async () => {
+    const { kitPieceSvg } = await import("./order-sheet");
+    const { BibJobService } = await import("./bib-jobs.service");
+    const m = piecesFor("M", "A");
+    const r = (v: number) => Math.round(v * 10000) / 10000;
+    for (const size of BIB_SIZES) for (const part of ["front", "back"] as const) {
+      const p = piecesFor(size, "A")[part], at = `${size} ${part}`;
+      const svg = kitPieceSvg(p, m[part], drawPiece(p, part, look(PURPLE), { ...art, number: "10" }, { ribs: ribsFor(size, part) }));
+      // the M's frame, whatever the size
+      expect(svg, at).toContain(`viewBox="0 0 ${r(m[part].w)} ${r(m[part].h)}"`);
+      if (size === "M") { expect(svg, at).not.toContain("kit-top"); continue; }
+      // above the armpit: the size's 0..armpit onto the M's 0..armpit; below: the rest onto the rest
+      const a = armpitY(p), am = armpitY(m[part]), sx = r(m[part].w / p.w);
+      expect(svg, at).toContain(`transform="translate(0 0) scale(${sx} ${r(am / a)}) translate(0 0)"`);
+      expect(svg, at).toContain(`transform="translate(0 ${r(am)}) scale(${sx} ${r((m[part].h - am) / (p.h - a))}) translate(0 ${r(-a)})"`);
+      // the art itself only once (a logo's picture isn't sent twice)
+      expect(svg.match(/id="kit-art"/g), at).toHaveLength(1);
+    }
+    // and the service sends the L's pieces so
+    const svc = new BibJobService(null as any, null as any);
+    const res = await svc.sheet(design({ roster: [{ name: "A", number: "1", size: "L" }] }), undefined, "L", true) as any;
+    expect(res.size).toBe("L");
+    expect(res.pieces.sides[0].front).toContain(`viewBox="0 0 ${r(m.front.w)} ${r(m.front.h)}"`);
+  });
 });

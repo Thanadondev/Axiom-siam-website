@@ -6,9 +6,9 @@ import { PrismaService } from "../prisma/prisma.service";
 import { OrderFilesService } from "../orders/order-files.service";
 import { BibDesignSchema, SPONSOR_SLOTS, type BibDesign } from "./design";
 import { buildBibJob, logoArt, sponsorArt, teamFont, type BuiltJob, type SponsorPngs } from "./job";
-import { orderSheetSvg } from "./order-sheet";
-import { pngSize } from "./draw";
-import { BIB_SIZES, type BibSize } from "./template";
+import { kitPieceSvg, orderSheetSvg } from "./order-sheet";
+import { drawPiece, KIT, pngSize, type Art } from "./draw";
+import { BIB_SIZES, piecesFor, ribsFor, type BibSize, type Part } from "./template";
 import { fitPng, PREVIEW_LOGO_PX } from "./raster";
 import { kitBibDesign, kitLogoUrl, kitOnBib, kitRoster } from "./kit";
 import { buildDesignerJob, designerRows, DesignerPrintSchema, type DesignerPrint } from "./designer-print";
@@ -129,7 +129,12 @@ export class BibJobService {
   }
 
   /** the order sheet for one size, as SVG: the designer's live preview */
-  async sheet(input: unknown, logoUrl: string | undefined, size?: string) {
+  /**
+   * The live order sheet of one size (the first in the list, or the one asked for). With `pieces`,
+   * also each side's front and back on their own, for the 3D view: drawn by drawPiece as the print
+   * files are, with `map` to lay them back on the bib's model.
+   */
+  async sheet(input: unknown, logoUrl: string | undefined, size?: string, pieces = false) {
     const p = BibDesignSchema.safeParse(input);
     if (!p.success) throw new BadRequestException(p.error.issues[0]?.message ?? "แบบไม่ถูกต้อง");
     const d = p.data;
@@ -142,8 +147,17 @@ export class BibJobService {
     const logo = logoArt(d, png);
     // the team's own font, as the print files will set it (or the note saying it couldn't be read)
     const tf = teamFont(d, await this.font(d.fontUrl));
-    const { svg } = orderSheetSvg(d, { font: tf.font ?? d.font, team: d.team, name: row.name, number: row.number, logo, show: d.show, logoLeft: d.logoLeft, logoCenter: d.logoCenter, numberCenter: d.numberCenter, sponsors: sponsorArt(await this.sponsors(d), PREVIEW_LOGO_PX) }, z, counts, { ref: "PREVIEW", date: new Date(), ...(tf.note ? { notes: [tf.note] } : {}) });
-    return { svg, size: z, sizes: BIB_SIZES.filter(s => counts[s]) };
+    const art: Art = { font: tf.font ?? d.font, team: d.team, name: row.name, number: row.number, logo, show: d.show, textScale: d.textScale, logoLeft: d.logoLeft, logoCenter: d.logoCenter, numberCenter: d.numberCenter, numberRight: d.numberRight, sponsors: sponsorArt(await this.sponsors(d), PREVIEW_LOGO_PX) };
+    const { svg } = orderSheetSvg(d, art, z, counts, { ref: "PREVIEW", date: new Date(), ...(tf.note ? { notes: [tf.note] } : {}) });
+    const sheet = { svg, size: z, sizes: BIB_SIZES.filter(s => counts[s]) };
+    if (!pieces) return sheet;
+    const sides = d.sides.map((look, i) => {
+      const pcs = piecesFor(z, i ? "B" : "A");
+      const m = piecesFor("M", "A");
+      const one = (part: Part) => kitPieceSvg(pcs[part], m[part], drawPiece(pcs[part], part, look, art, { ribs: ribsFor(z, part) }));
+      return { front: one("front"), back: one("back") };
+    });
+    return { ...sheet, pieces: { map: KIT, sides } };
   }
 
   /**

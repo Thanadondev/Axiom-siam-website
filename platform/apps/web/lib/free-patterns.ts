@@ -24,6 +24,8 @@ export interface PatternProduct {
   name: T3;
   about: T3;
   sizes: readonly PatternSize[];
+  /** pictures of garments the factory made on this pattern */
+  examples: string[];
 }
 
 const INFO: Record<PatternSlug, { name: T3; about: T3 }> = {
@@ -63,9 +65,26 @@ const INFO: Record<PatternSlug, { name: T3; about: T3 }> = {
       "Team shirt with round, V and collar necks, rib, collar and pocket pieces. Sizes 100 to 4L.",
       "丸首・Vネック・衿付きのチームシャツ。リブ・衿・ポケット付き。100〜4L。"],
   },
+  "drawstring-bag": {
+    name: ["กระเป๋าหูรูด / เป้ knapsack", "Drawstring bag / knapsack", "ナップサック"],
+    about: ["ผ้าชิ้นเดียวพับที่ก้นกระเป๋า ช่องร้อยเชือก 25 มม. ตาไก่ที่มุมล่าง (หรือหูผ้า) ขนาดตามงานที่โรงงานผลิต: กระเป๋าทีม 30×40, 33×44, 34×40 ซม. และเป้ 35×45, 42×53 ซม.",
+      "One piece folded at the bottom, a 25 mm cord channel and eyelets (or fabric loops) at the bottom corners. Sizes the factory has made: team bags 30×40, 33×44, 34×40 cm; knapsacks 35×45, 42×53 cm.",
+      "1枚の生地を底で折る仕立て。ひも通し 25 mm、底の角にハトメ (または布ループ)。工場の製作実績サイズ: チームバッグ 30×40・33×44・34×40 cm、ナップサック 35×45・42×53 cm。"],
+  },
 };
 
-export const PATTERNS: PatternProduct[] = PATTERN_FILES.map(p => ({ slug: p.slug, ...INFO[p.slug], sizes: p.sizes }));
+/**
+ * How many example pictures each pattern has: public/patterns/<slug>/examples/1.jpg, 2.jpg…
+ * Garments the factory made for teams, cropped from their order sheets (NAS Artwork\LINE).
+ */
+const EXAMPLES: Record<PatternSlug, number> = {
+  "reversible-bib": 2, shorts: 2, "button-shirt": 1, bib: 2, "raglan-shirt": 2, "shirt-2021": 2, "drawstring-bag": 1,
+};
+
+export const PATTERNS: PatternProduct[] = PATTERN_FILES.map(p => ({
+  slug: p.slug, ...INFO[p.slug], sizes: p.sizes,
+  examples: Array.from({ length: EXAMPLES[p.slug] }, (_, i) => `/patterns/${p.slug}/examples/${i + 1}.jpg`),
+}));
 
 /** a file of one size: /patterns/<slug>/<base><suffix> */
 export const patternFile = (slug: PatternSlug, s: PatternSize, kind: "pdf" | "a4" | "ai" | "jpg") =>
@@ -74,8 +93,8 @@ export const patternFile = (slug: PatternSlug, s: PatternSize, kind: "pdf" | "a4
 /** the size a card opens on: M where there is one, else the middle size */
 export const defaultSize = (p: PatternProduct) => p.sizes.find(s => s.size === "M") ?? p.sizes[Math.floor(p.sizes.length / 2)];
 
-/** "Special-M" → "Special M", "XL-2L" stays */
-export const sizeLabel = (size: string) => size.replace(/^Special-/, "Special ");
+/** "Special-M" → "Special M", "XL-2L" stays, bag sizes "30x40" → "30×40 cm" */
+export const sizeLabel = (size: string) => size.replace(/^Special-/, "Special ").replace(/^(\d+)x(\d+)$/, "$1×$2 cm");
 
 /** 640 → "640 KB", 1530 → "1.5 MB" */
 export const fileSize = (kb: number) => (kb < 1000 ? `${kb} KB` : `${(kb / 1024).toFixed(1)} MB`);

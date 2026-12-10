@@ -19,9 +19,16 @@ import type { FabricId, FontId, KitColors, KitCut, PatternId } from "./kits";
 import { FONTS, trimEdges } from "./kits";
 import type { TrimId } from "./garment-options";
 
+/**
+ * The 3D patterns: the kit studio's, plus the bib designer's own two (/order/bib), drawn as
+ * the API cuts them on the bib (bibs/draw.ts): "stripes" 7 equal stripes across, the 2nd,
+ * 4th and 6th coloured; "bibHoops" 5 bands from below the armholes to the hem, 1st, 3rd, 5th coloured.
+ */
+export type LookPattern = PatternId | "stripes" | "bibHoops";
+
 export interface JerseyLook {
   colors: KitColors;
-  pattern: PatternId;
+  pattern: LookPattern;
   trim: TrimId;
   fabric: FabricId;
   name: string;
@@ -33,6 +40,20 @@ export interface JerseyLook {
   logo?: string | null;
   /** print the logo in the number colour (one-colour print) instead of its own colours */
   logoTint?: boolean;
+  /**
+   * the print itself, as the API draws it for the bib designer (/order/bib): this side's front and
+   * back pieces (SVG URLs), laid on the torso through `map` (api bibs/draw.ts KIT: the piece spans
+   * x -W..W and y top..top-H) in place of the name, number and logo drawn here
+   */
+  prints?: { front: string; back: string; map: { W: number; top: number; H: number } };
+  /** each band in its own colour (the bib's ribs), instead of `colors.trim` where the trim level puts one */
+  ribs?: { neck: string; arm: string; hem: string };
+  /**
+   * the inside of the fabric, painted as this look: a reversible bib's other side (or a one-sided
+   * bib's own print, showing through the mesh). Draped models only (they carry the flat-pattern
+   * coordinates); without it the inside keeps its dark lining.
+   */
+  inside?: JerseyLook;
 }
 
 export interface Jersey {
@@ -63,7 +84,7 @@ export type PrintLayout = "top" | "hoodie" | "shorts" | "pants";
 /** torso width the print sizes were set against; other widths scale to keep real size */
 const REF_WIDTH = 2.6;
 
-const PATTERN_INDEX: Record<PatternId, number> = { none: 0, diagonal: 1, chest: 2, side: 3, pin: 4, hoops: 5 };
+const PATTERN_INDEX: Record<LookPattern, number> = { none: 0, diagonal: 1, chest: 2, side: 3, pin: 4, hoops: 5, stripes: 6, bibHoops: 7 };
 
 const lin = (THREE: any, hex: string) => new THREE.Color(hex).convertSRGBToLinear();
 
@@ -159,6 +180,16 @@ function logo(): Promise<HTMLImageElement | null> {
 }
 
 const imageCache = new Map<string, Promise<HTMLImageElement | null>>();
+/** an image loaded once, not kept (the bib designer's pieces change with every edit) */
+function imageOnce(src: string): Promise<HTMLImageElement | null> {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => res(null);
+    img.src = src;
+  });
+}
+
 function imageOf(src: string): Promise<HTMLImageElement | null> {
   if (!imageCache.has(src)) {
     imageCache.set(src, new Promise(res => {
@@ -243,7 +274,13 @@ function frontEdge(meshes: any[]): (y0: number, y1: number) => number {
  * hem band and the name/number, plus the canvases the name/number live on.
  * `bb` is the torso's bounding box — the name/number canvases span it.
  */
-function createSkin(THREE: any, keep: <T>(o: T) => T, dims: Dims, bb: any, TS: number, rest = false) {
+/**
+ * `inner`: painted on the inside of the fabric. Its print is seen from the face it's printed on,
+ * so it reads the right way round from inside (mirrored across the garment's centre), and the
+ * colour is shaded (in the garment's shadow; it also shows through as specks along the drape's
+ * folds, which then don't stand out)
+ */
+function createSkin(THREE: any, keep: <T>(o: T) => T, dims: Dims, bb: any, TS: number, rest = false, inner = false) {
   const { W, top, hem, nw } = dims;
   // ---------- name / number canvases ----------
   const mkCanvas = () => { const c = document.createElement("canvas"); c.width = c.height = TS; return c; };
@@ -274,6 +311,8 @@ function createSkin(THREE: any, keep: <T>(o: T) => T, dims: Dims, bb: any, TS: n
     uNeckB: { value: 0.07 },
     uNw: { value: nw },
     uV: { value: 0 },
+    uShade: { value: inner ? 0.6 : 1 },
+    uMirror: { value: inner ? 1 : 0 },
   };
   const torsoMat = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0 }));
   torsoMat.onBeforeCompile = (shader: any) => {
@@ -309,7 +348,7 @@ varying vec3 vObjN;
 uniform vec3 uBody; uniform vec3 uStripe; uniform vec3 uTrim; uniform vec3 uNum;
 uniform float uPattern; uniform float uHemOn; uniform float uHem; uniform float uW; uniform float uTop;
 uniform vec4 uBox; uniform sampler2D uFront; uniform sampler2D uBack;
-uniform float uNeckD; uniform float uNeckB; uniform float uNw; uniform float uV;
+uniform float uNeckD; uniform float uNeckB; uniform float uNw; uniform float uV; uniform float uShade; uniform float uMirror;
 float band(float v, float a, float b) { float e = 0.012; return smoothstep(a - e, a + e, v) * (1.0 - smoothstep(b - e, b + e, v)); }`,
       )
       .replace(
@@ -321,11 +360,13 @@ if (uPattern > 0.5 && uPattern < 1.5) { float d = y + x * 0.42; m = band(d, -0.0
 else if (uPattern > 1.5 && uPattern < 2.5) { m = band(y, uTop - 1.28, uTop - 0.88); }
 else if (uPattern > 2.5 && uPattern < 3.5) { m = smoothstep(uW * 0.74, uW * 0.76, abs(x)); }
 else if (uPattern > 3.5 && uPattern < 4.5) { m = step(fract(x * 3.2 + 0.25), 0.16); }
-else if (uPattern > 4.5) { m = step(fract(y * 1.35 + 0.1), 0.42); }
+else if (uPattern > 4.5 && uPattern < 5.5) { m = step(fract(y * 1.35 + 0.1), 0.42); }
+else if (uPattern > 5.5 && uPattern < 6.5) { float k = floor(clamp((x / uW + 1.0) * 3.5, 0.0, 6.999)); m = mod(k, 2.0); }
+else if (uPattern > 6.5) { float k = ((uTop - y) / 3.24 - 0.38) / 0.118; m = (k >= 0.0 && k < 5.0) ? 1.0 - mod(floor(k), 2.0) : 0.0; }
 col = mix(col, uStripe, m);
 float hemLine = uHem - 0.05 + 0.13 * (x / uW) * (x / uW);
 col = mix(col, uTrim, uHemOn * (1.0 - smoothstep(hemLine + 0.15, hemLine + 0.17, y)));
-vec2 uv = vec2((x - uBox.x) / uBox.z, (y - uBox.y) / uBox.w);
+vec2 uv = vec2(((uMirror > 0.5 ? -x : x) - uBox.x) / uBox.z, (y - uBox.y) / uBox.w);
 float front = smoothstep(0.1, 0.35, vObjN.z);
 float back = smoothstep(0.1, 0.35, -vObjN.z);
 // the print canvases carry real colour: the name/number in the number colour, a team
@@ -347,17 +388,36 @@ float edgeF = uV > 0.5 ? uTop - uNeckD * (1.0 - k) : uTop - uNeckD * sqrt(max(0.
 float edgeB = uTop - uNeckB * sqrt(max(0.0, 1.0 - k * k));
 float inside = step(ax, uNw) * (vObjN.z > -0.5 ? step(edgeF, y) : step(edgeB, y));
 col = mix(col, vec3(0.008), inside);
+col *= uShade;
 vec4 diffuseColor = vec4( col, opacity );`,
       );
   };
   if (rest) torsoMat.defines = { ...(torsoMat.defines ?? {}), USE_REST: "" };
-  torsoMat.customProgramCacheKey = () => (rest ? "axiom-torso-v5-rest" : "axiom-torso-v5");
+  torsoMat.customProgramCacheKey = () => (rest ? "axiom-torso-v6-rest" : "axiom-torso-v6");
 
 
   // ---------- name / number ----------
   let drawToken = 0;
   async function drawText(look: JerseyLook) {
     const token = ++drawToken;
+    if (look.prints) {
+      // the drawn pieces: the front as seen from the front, the back as seen from behind
+      // (the back canvas is read mirrored, so its left is the model's +x)
+      const { front, back, map } = look.prints;
+      const [fi, bi] = await Promise.all([imageOnce(front), imageOnce(back)]);
+      if (token !== drawToken) return;
+      const px = (x: number) => ((x - bb.min.x) / (bb.max.x - bb.min.x)) * TS;
+      const py = (y: number) => (1 - (y - bb.min.y) / (bb.max.y - bb.min.y)) * TS;
+      const x0 = px(-map.W), x1 = px(map.W), y0 = py(map.top), y1 = py(map.top - map.H);
+      const f = frontCanvas.getContext("2d")!, b = backCanvas.getContext("2d")!;
+      f.clearRect(0, 0, TS, TS);
+      b.clearRect(0, 0, TS, TS);
+      if (fi) f.drawImage(fi, x0, y0, x1 - x0, y1 - y0);
+      if (bi) b.drawImage(bi, TS - x1, y0, x1 - x0, y1 - y0);
+      frontTex.needsUpdate = true;
+      backTex.needsUpdate = true;
+      return;
+    }
     const fam = look.fontFamily || (FONTS.find(f => f.id === look.font)?.family ?? "Anton");
     await fontsReady(fam);
     const img = look.logo === null ? null : look.logo ? await imageOf(look.logo) : await logo();
@@ -905,7 +965,13 @@ export function buildJerseyFromModel(THREE: any, root: any, opts: { hanger?: boo
     else { m.geometry.computeBoundingBox(); bb.union(m.geometry.boundingBox); }
   }
 
-  const skin = createSkin(THREE, keep, { ...dims, nw: -1, cx: sleeved ? 0.44 : 0.33, ...(rest ? { edge: frontEdge(body) } : {}) }, bb, opts.textureSize ?? 1024, rest); // nw -1: the neck is a real opening
+  const skinDims = { ...dims, nw: -1, cx: sleeved ? 0.44 : 0.33, ...(rest ? { edge: frontEdge(body) } : {}) };
+  const skin = createSkin(THREE, keep, skinDims, bb, opts.textureSize ?? 1024, rest); // nw -1: the neck is a real opening
+  // the inside of the fabric (every part's inner face): its own dark lining, or a look of its own
+  // painted the same way (look.inside), made when first asked for
+  const lining = (byName.Lining ?? []).filter(m => m.geometry.attributes._rest);
+  const liningMat = new Map(lining.map(m => [m, m.material]));
+  let inner: ReturnType<typeof createSkin> | null = null;
   // a side stripe on shorts is narrower than on a shirt (the stripe starts at 0.75 of uW)
   if (layout === "shorts" || layout === "pants") skin.uniforms.uW.value = dims.W * 1.18;
   const weave = keep(weaveTexture(THREE));
@@ -950,23 +1016,41 @@ export function buildJerseyFromModel(THREE: any, root: any, opts: { hanger?: boo
       const edges = trimEdges(look.trim);
       skin.paint(look, false); // the hem has its own material on the model
       mats.Sleeve.color.copy(lin(THREE, c.sleeve));
-      mats.Trim_Neck.color.copy(lin(THREE, edges.neck ? c.trim : c.body));
-      mats.Trim_Arm.color.copy(lin(THREE, edges.arm ? c.trim : sleeved ? c.sleeve : c.body));
-      mats.Trim_Hem.color.copy(lin(THREE, edges.hem ? c.trim : c.body));
+      const rib = look.ribs;
+      mats.Trim_Neck.color.copy(lin(THREE, rib ? rib.neck : edges.neck ? c.trim : c.body));
+      mats.Trim_Arm.color.copy(lin(THREE, rib ? rib.arm : edges.arm ? c.trim : sleeved ? c.sleeve : c.body));
+      mats.Trim_Hem.color.copy(lin(THREE, rib ? rib.hem : edges.hem ? c.trim : c.body));
       mats.Waistband.color.copy(lin(THREE, edges.neck ? c.trim : c.body)); // shorts / track pants
       mats.Hood.color.copy(lin(THREE, c.body)); // hoodie
       mats.Pocket.color.copy(lin(THREE, c.body));
       mats.Cord.color.copy(lin(THREE, c.trim));
       applyFabric([skin.material, mats.Sleeve], look.fabric, weave);
+      if (look.inside && rest && lining.length) {
+        inner ??= createSkin(THREE, keep, skinDims, bb, opts.textureSize ?? 1024, rest, true);
+        inner.paint(look.inside, false);
+        applyFabric([inner.material], look.inside.fabric, weave);
+        for (const m of lining) m.material = inner.material;
+      } else {
+        inner?.cancel();
+        for (const m of lining) m.material = liningMat.get(m);
+      }
     },
     dispose() {
       skin.cancel();
+      inner?.cancel();
       for (const d of disposables) d.dispose?.();
     },
   };
 }
 
 const modelCache = new Map<string, Promise<ArrayBuffer>>();
+
+/**
+ * Kits with a model of their own for the hanger (<kit>_hang.glb). The models are draped
+ * on the dress form and off it they keep its round torso; the bib's hanging model has the
+ * front fallen flat onto the back from the chest down (scripts/blender/hang_flat.py).
+ */
+const HANG_MODELS = new Set(["bib"]);
 
 /**
  * The kit's Blender model if it loads, otherwise the code-built jersey.
@@ -978,7 +1062,7 @@ export async function loadJersey(
   kit: { id: string; cut: KitCut },
   opts: { hanger?: boolean; textureSize?: number } = {},
 ): Promise<Jersey> {
-  const url = `/models/kits/${kit.id}.glb`;
+  const url = `/models/kits/${kit.id}${opts.hanger && HANG_MODELS.has(kit.id) ? "_hang" : ""}.glb`;
   try {
     if (!THREE.GLTFLoader) throw new Error("GLTFLoader not loaded");
     let buf = modelCache.get(url);

@@ -32,8 +32,12 @@ function canvasTex(THREE: any, w: number, h: number, draw: (x: CanvasRenderingCo
 /** on the display form the shirt is shown a little smaller so the stand fits to the floor */
 const FORM_SHIRT = 0.75;
 
-const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view: LockerView; mannequin?: boolean; onFail: () => void }>(
-  function LockerScene({ kit, look, view, mannequin = false, onFail }, ref) {
+/**
+ * `close`: the camera nearer the shirt, for a narrow box beside a form (the bib designer's
+ * preview); the studio fills the screen and keeps the room in view.
+ */
+const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view: LockerView; mannequin?: boolean; close?: boolean; onFail: () => void }>(
+  function LockerScene({ kit, look, view, mannequin = false, close = false, onFail }, ref) {
     const mount = useRef<HTMLDivElement>(null);
     const lookRef = useRef(look);
     const viewRef = useRef(view);
@@ -88,6 +92,7 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
           : shorts
           ? (onForm ? new THREE.Vector3(0, -0.45, 0) : new THREE.Vector3(0, 0.45, 0))
           : onForm ? new THREE.Vector3(0, 0.45, 0) : new THREE.Vector3(0, -0.25, 0);
+        if (close) HOME.z *= 0.62;
         camera.position.copy(HOME);
 
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -95,7 +100,7 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
         controls.enableDamping = true;
         controls.dampingFactor = 0.08;
         controls.enablePan = false;
-        controls.minDistance = 5.2;
+        controls.minDistance = close ? 4.2 : 5.2;
         controls.maxDistance = 14;
         controls.minPolarAngle = Math.PI * 0.32;
         controls.maxPolarAngle = Math.PI * 0.56;
@@ -331,7 +336,7 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
       }).catch(() => failRef.current());
 
       return () => { disposed = true; cleanup?.(); };
-    }, [kit, mannequin]);
+    }, [kit, mannequin, close]);
 
     return <div ref={mount} style={{ position: "absolute", inset: 0 }} role="img" aria-label={`ห้องล็อกเกอร์: ${kit.name} ลากเพื่อหมุนมุมกล้อง`} />;
   },

@@ -175,3 +175,10 @@ export function deriveRibs(p: Piece, band: number): Rib[] {
     return { zone: r.zone, line: pathData(out), width: width * 2 };
   });
 }
+
+/** how far down the piece (mm) its side seam ends and the armhole starts: the cut line's highest point on its left edge */
+export function armpitY(p: Pick<Piece, "cut" | "h">): number {
+  let y = p.h;
+  for (const m of p.cut.matchAll(/[ML]\s*(-?[\d.]+)[ ,](-?[\d.]+)/g)) if (Number(m[1]) < 1) y = Math.min(y, Number(m[2]));
+  return y;
+}
