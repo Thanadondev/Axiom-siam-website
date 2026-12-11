@@ -160,11 +160,9 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   const [note, setNote] = useState("");
   const [bd, setBd] = useState<Breakdown | null>(null);
   const [busy, setBusy] = useState(false);
-  // "the colours can't change once ordered", ticked by the customer before ordering
-  const [approved, setApproved] = useState(false);
-  const [askApprove, setAskApprove] = useState(false);
-  // a colour (or the printer that prints them) changed: the colours approved are no longer these
-  useEffect(() => setApproved(false), [sides, printer, product]);
+  // ordering pops up "the colours can't change once ordered": the order goes only from its confirm button
+  const [approving, setApproving] = useState(false);
+  const closeApproval = useCallback(() => setApproving(false), []);
   const [err, setErr] = useState("");
   // one step at a time (the product, the team name, … the delivery); any step can be opened from the bar
   const [step, setStep] = useState<StepId>("printer");
@@ -348,18 +346,15 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
 
   const setSide = (i: 0 | 1, s: Side) => setSides(prev => (i === 0 ? [s, prev[1]] : [prev[0], s]));
 
-  async function submit() {
+  /** `approved`: from the colour approval's confirm button; otherwise it pops up first */
+  async function submit(approved = false) {
     setErr("");
     if (!printer) { setErr(L("เลือกเครื่องพิมพ์ก่อน", "Choose the printer first", "先にプリンターを選んでください")); go("printer"); return; }
     if (!totalQty) { setErr(L("ใส่รายชื่อหรือเบอร์อย่างน้อย 1 ตัว", "Add at least one bib to the list", "リストに1枚以上追加してください")); go("roster"); return; }
     if (roster.errors.length) { setErr(L("มีบรรทัดในรายชื่อที่อ่านไม่ได้ — แก้ก่อนสั่ง", "Some lines in the list couldn't be read — fix them first", "読み取れない行があります。修正してから注文してください")); go("roster"); return; }
     if (!toAgent && !addrId) { setErr(L("กรุณาเลือกที่อยู่จัดส่ง", "Please choose a shipping address", "お届け先を選択してください")); go("delivery"); return; }
-    if (!approved) {
-      setAskApprove(true);
-      setErr(L("ติ๊กยืนยันสีก่อนสั่งผลิต — สั่งแล้วเปลี่ยนสีไม่ได้", "Approve the colours first — they can't be changed once ordered", "先に色を確認してください。ご注文後は色を変更できません"));
-      document.getElementById("bib-colors-approved")?.focus();
-      return;
-    }
+    if (!approved) { setApproving(true); return; }
+    setApproving(false);
     if (!token) return;
     setBusy(true);
     try {
@@ -370,7 +365,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
           logoUrl: show.frontLogo ? logo?.url : undefined,
           ...(toAgent ? { delivery: "agent" } : { shippingAddressId: addrId }),
           note,
-          colorsApproved: approved,
+          colorsApproved: true,
         }),
       });
       router.push(`/orders/${res.id}`);
@@ -771,7 +766,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
             <span className="dim">{L(`ขั้นที่ ${at + 1} จาก ${steps.length}`, `Step ${at + 1} of ${steps.length}`, `ステップ ${at + 1}／${steps.length}`)}</span>
             {next
               ? <button type="button" className="abtn solid" disabled={!printer} onClick={() => go(next.id)}>{L("ถัดไป", "Next", "次へ")}: {next.label} →</button>
-              : <button type="button" className="abtn solid" disabled={busy || !printer || !bd || !!roster.errors.length || (!toAgent && !addrId) || !user.isVerified} onClick={submit}>
+              : <button type="button" className="abtn solid" disabled={busy || !printer || !bd || !!roster.errors.length || (!toAgent && !addrId) || !user.isVerified} onClick={() => submit()}>
                   {busy ? L("กำลังสร้างออเดอร์…", "Placing the order…", "注文を作成中…") : L("สั่งผลิต", "Place the order", "注文する")}
                 </button>}
           </div>
@@ -858,16 +853,8 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
               {lang !== "th" && <p className="dim" style={{ marginTop: 4 }}>{L("", "Prices in Thai baht (THB)", "価格はタイバーツ（THB）表示です")}</p>}
             </>
           )}
-          <ColorApproval id="bib-colors-approved" checked={approved} warn={askApprove}
-            onChange={v => { setApproved(v); if (v) { setAskApprove(false); setErr(""); } }}
-            text={L("ฉันตรวจสีทั้งหมดแล้ว และเข้าใจว่าเมื่อยืนยันสั่งผลิต จะเปลี่ยนสีไม่ได้",
-              "I have checked every colour, and understand they can't be changed once the order is placed",
-              "すべての色を確認しました。ご注文の確定後は色を変更できないことを了承します")}
-            hint={L("สีบนจออาจต่างจากของจริงเล็กน้อย ดูชาร์ตสีและรูปผ้าที่พิมพ์จริงก่อนยืนยัน",
-              "Colours on screen may differ slightly: check the colour chart and the photos of the printed fabric first",
-              "画面の色は実物と多少異なります。カラーチャートと実際に印刷した生地の写真でご確認ください")} />
           {err && <p className="ou-warn" role="alert">⚠ {err}</p>}
-          <button className="abtn solid block" style={{ marginTop: 16 }} disabled={busy || !printer || !bd || !!roster.errors.length || (!toAgent && !addrId) || !user.isVerified} onClick={submit}>
+          <button className="abtn solid block" style={{ marginTop: 16 }} disabled={busy || !printer || !bd || !!roster.errors.length || (!toAgent && !addrId) || !user.isVerified} onClick={() => submit()}>
             {busy ? L("กำลังสร้างออเดอร์และไฟล์งาน…", "Placing the order and making the files…", "注文と入稿データを作成中…") : L("สั่งผลิต", "Place the order", "注文する")}
           </button>
           <p className="dim" style={{ marginTop: 10 }}>
@@ -875,6 +862,37 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
           </p>
         </div>
       </div>
+      <ColorApproval open={approving} onBack={closeApproval} onConfirm={() => submit(true)}
+        labels={{
+          title: L("ยืนยันสีก่อนสั่งผลิต", "Approve the colours", "色の最終確認"),
+          warn: L("เมื่อยืนยันสั่งผลิตแล้ว จะเปลี่ยนสีไม่ได้", "Once ordered, the colours can't be changed", "ご注文の確定後は色を変更できません"),
+          body: L(`โรงงานจะพิมพ์ด้วยเครื่อง ${printer ? printerById(printer).name : ""} ตามสีด้านล่างนี้ทุกสี`, `The factory prints every colour below on the ${printer ? printerById(printer).name : ""}`, `以下のすべての色を ${printer ? printerById(printer).name : ""} で印刷します`),
+          hint: L("สีบนจออาจต่างจากของจริงเล็กน้อย ดูชาร์ตสีและรูปผ้าที่พิมพ์จริงก่อนยืนยัน", "Colours on screen may differ slightly: check the colour chart and the photos of the printed fabric first", "画面の色は実物と多少異なります。カラーチャートと実際に印刷した生地の写真でご確認ください"),
+          back: L("กลับไปตรวจสี", "Back to the colours", "色を見直す"),
+          confirm: L("ยืนยันสี และสั่งผลิต", "Approve and order", "色を確定して注文する"),
+        }}>
+        {used.map((s, i) => (
+          <div key={i} className="ca-side">
+            {product === "bib_r" && <b>{L(`ด้าน ${"AB"[i]}`, `Side ${"AB"[i]}`, `${"AB"[i]}面`)}</b>}
+            {([
+              [L("สีพื้น", "Body", "地色"), s.body],
+              ...(s.pattern !== "plain" ? [[L("สีลาย", "Pattern", "柄"), s.patternColor]] : []),
+              [L("ชื่อ / เบอร์", "Name / number", "名前・番号"), s.ink],
+              ...(s.outline ? [[L("ขอบตัวอักษร", "Lettering outline", "文字のふち"), s.inkOutline]] : []),
+              ...(s.ribs ? [[L("ขอบคอ", "Neck", "首"), s.rib.neck], [L("ขอบแขน", "Armholes", "袖ぐり"), s.rib.arm], [L("ขอบชาย", "Hem", "裾"), s.rib.hem]] : []),
+            ] as [string, string][]).map(([what, hex]) => {
+              const sw = palette.find(c => c.c.toLowerCase() === hex.toLowerCase());
+              return (
+                <div key={what} className="ca-row">
+                  <i style={{ background: hex }} />
+                  <span>{what}</span>
+                  <code>{hex.toLowerCase() === WHITE ? L("ขาว (สีผ้า)", "White (the fabric)", "白（生地の色）") : sw ? (sw.n ? `${sw.n} · ${sw.k}` : sw.k) : hex}</code>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </ColorApproval>
       {chartOf && (
         <ColorChart src={paletteOf(chartOf)} onClose={closeChart}
           title={L(`ชาร์ตสี ${printerById(chartOf).name}`, `${printerById(chartOf).name} colour chart`, `${printerById(chartOf).name} カラーチャート`)}

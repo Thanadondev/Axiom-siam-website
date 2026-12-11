@@ -53,9 +53,9 @@ function Checkout() {
   const [step, setStep] = useState<Step>(0);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  // "the colours can't change once ordered", ticked before ordering
-  const [approved, setApproved] = useState(false);
-  const [askApprove, setAskApprove] = useState(false);
+  // ordering pops up "the colours can't change once ordered": the order goes only from its confirm button
+  const [approving, setApproving] = useState(false);
+  const closeApproval = useCallback(() => setApproving(false), []);
   const [order, setOrder] = useState<{ id: string; orderNo: string } | null>(null);
   const [payEnabled, setPayEnabled] = useState(false);
   const [paid, setPaid] = useState(false);
@@ -161,10 +161,12 @@ function Checkout() {
     setStep(s => (s < 2 ? ((s + 1) as Step) : s));
   }
 
-  async function place() {
+  /** `approved`: from the colour approval's confirm button; otherwise it pops up first */
+  async function place(approved = false) {
     setErr("");
     if (!addrId || totalQty === 0 || rosterOver) return;
-    if (!approved) { setAskApprove(true); setErr("ติ๊กยืนยันสีก่อนสั่งผลิต — สั่งแล้วเปลี่ยนสีไม่ได้"); document.getElementById("colors-approved")?.focus(); return; }
+    if (!approved) { setApproving(true); return; }
+    setApproving(false);
     setBusy(true);
     try {
       const res = await apiFetch<{ id: string; orderNo: string }>("/orders", {
@@ -178,7 +180,7 @@ function Checkout() {
           roster: roster.filter(r => r.playerName || r.number).map(r => ({ ...r, qty: 1 })),
           shippingAddressId: addrId,
           note,
-          colorsApproved: approved,
+          colorsApproved: true,
         }),
       });
       setOrder(res);
@@ -357,7 +359,7 @@ function Checkout() {
           )}
 
           {err && <p className="ax-err" role="alert">{err}</p>}
-          {step === 2 && <ColorApproval checked={approved} warn={askApprove} onChange={v => { setApproved(v); if (v) { setAskApprove(false); setErr(""); } }} />}
+          <ColorApproval open={approving} onBack={closeApproval} onConfirm={() => place(true)} />
           {step === 2 && <VerifyEmailNotice />}
 
           {step < 3 && (
@@ -366,7 +368,7 @@ function Checkout() {
               {step < 2 ? (
                 <button type="button" className="ax-btn solid sq" onClick={next} disabled={step === 0 && totalQty === 0}>ต่อไป</button>
               ) : (
-                <button type="button" className="ax-btn solid sq" onClick={place} disabled={busy || !bd || !addrId || rosterOver || !user.isVerified}>
+                <button type="button" className="ax-btn solid sq" onClick={() => place()} disabled={busy || !bd || !addrId || rosterOver || !user.isVerified}>
                   {busy ? "กำลังสร้างออเดอร์…" : `ยืนยันสั่งผลิต${bd ? ` · ${baht(bd.total)}` : ""}`}
                 </button>
               )}
