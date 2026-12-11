@@ -27,7 +27,8 @@ export class JwtAuthGuard implements CanActivate {
       req.user = { id: payload.sub, role: payload.role };
       return true;
     } catch {
-      throw new UnauthorizedException("token ไม่ถูกต้องหรือหมดอายุ");
+      // the web renews the token (refresh cookie) and asks again on this code alone, never on a wrong password
+      throw new UnauthorizedException({ statusCode: 401, code: "token_expired", message: "token ไม่ถูกต้องหรือหมดอายุ" });
     }
   }
 }
