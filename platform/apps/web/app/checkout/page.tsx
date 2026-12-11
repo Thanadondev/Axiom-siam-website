@@ -7,6 +7,7 @@ import CheckoutScene, { type CheckoutPhase } from "../../components/CheckoutScen
 import PayPanel from "../../components/PayPanel";
 import { useAuth } from "../../lib/auth-context";
 import VerifyEmailNotice from "../../components/VerifyEmailNotice";
+import ColorApproval from "../../components/ColorApproval";
 import { apiFetch } from "../../lib/api";
 import { parseOrderDraft, linesFromQty, emptyQty, DRAFT_KEY, SIZES, JERSEY_SIZES, type RosterRow, type Size } from "../../lib/order-draft";
 import { designerBib as designerBibOf } from "../../lib/designer-doc";
@@ -52,6 +53,9 @@ function Checkout() {
   const [step, setStep] = useState<Step>(0);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  // "the colours can't change once ordered", ticked before ordering
+  const [approved, setApproved] = useState(false);
+  const [askApprove, setAskApprove] = useState(false);
   const [order, setOrder] = useState<{ id: string; orderNo: string } | null>(null);
   const [payEnabled, setPayEnabled] = useState(false);
   const [paid, setPaid] = useState(false);
@@ -160,6 +164,7 @@ function Checkout() {
   async function place() {
     setErr("");
     if (!addrId || totalQty === 0 || rosterOver) return;
+    if (!approved) { setAskApprove(true); setErr("ติ๊กยืนยันสีก่อนสั่งผลิต — สั่งแล้วเปลี่ยนสีไม่ได้"); document.getElementById("colors-approved")?.focus(); return; }
     setBusy(true);
     try {
       const res = await apiFetch<{ id: string; orderNo: string }>("/orders", {
@@ -173,6 +178,7 @@ function Checkout() {
           roster: roster.filter(r => r.playerName || r.number).map(r => ({ ...r, qty: 1 })),
           shippingAddressId: addrId,
           note,
+          colorsApproved: approved,
         }),
       });
       setOrder(res);
@@ -351,6 +357,7 @@ function Checkout() {
           )}
 
           {err && <p className="ax-err" role="alert">{err}</p>}
+          {step === 2 && <ColorApproval checked={approved} warn={askApprove} onChange={v => { setApproved(v); if (v) { setAskApprove(false); setErr(""); } }} />}
           {step === 2 && <VerifyEmailNotice />}
 
           {step < 3 && (

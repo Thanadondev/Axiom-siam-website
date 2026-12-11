@@ -10,6 +10,7 @@ import { PRINTERS, paletteOf, printerById, printerImage, type PrinterId } from "
 import PrinterScene from "../../../components/PrinterScene";
 import ColorChart from "../../../components/ColorChart";
 import LockerScene, { type LockerView } from "../../../components/LockerScene";
+import ColorApproval from "../../../components/ColorApproval";
 import { kitById } from "../../../lib/kits";
 import type { JerseyLook } from "../../../lib/jersey3d";
 import { useAuth } from "../../../lib/auth-context";
@@ -159,6 +160,11 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   const [note, setNote] = useState("");
   const [bd, setBd] = useState<Breakdown | null>(null);
   const [busy, setBusy] = useState(false);
+  // "the colours can't change once ordered", ticked by the customer before ordering
+  const [approved, setApproved] = useState(false);
+  const [askApprove, setAskApprove] = useState(false);
+  // a colour (or the printer that prints them) changed: the colours approved are no longer these
+  useEffect(() => setApproved(false), [sides, printer, product]);
   const [err, setErr] = useState("");
   // one step at a time (the product, the team name, … the delivery); any step can be opened from the bar
   const [step, setStep] = useState<StepId>("printer");
@@ -348,6 +354,12 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
     if (!totalQty) { setErr(L("ใส่รายชื่อหรือเบอร์อย่างน้อย 1 ตัว", "Add at least one bib to the list", "リストに1枚以上追加してください")); go("roster"); return; }
     if (roster.errors.length) { setErr(L("มีบรรทัดในรายชื่อที่อ่านไม่ได้ — แก้ก่อนสั่ง", "Some lines in the list couldn't be read — fix them first", "読み取れない行があります。修正してから注文してください")); go("roster"); return; }
     if (!toAgent && !addrId) { setErr(L("กรุณาเลือกที่อยู่จัดส่ง", "Please choose a shipping address", "お届け先を選択してください")); go("delivery"); return; }
+    if (!approved) {
+      setAskApprove(true);
+      setErr(L("ติ๊กยืนยันสีก่อนสั่งผลิต — สั่งแล้วเปลี่ยนสีไม่ได้", "Approve the colours first — they can't be changed once ordered", "先に色を確認してください。ご注文後は色を変更できません"));
+      document.getElementById("bib-colors-approved")?.focus();
+      return;
+    }
     if (!token) return;
     setBusy(true);
     try {
@@ -358,6 +370,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
           logoUrl: show.frontLogo ? logo?.url : undefined,
           ...(toAgent ? { delivery: "agent" } : { shippingAddressId: addrId }),
           note,
+          colorsApproved: approved,
         }),
       });
       router.push(`/orders/${res.id}`);
@@ -845,6 +858,14 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
               {lang !== "th" && <p className="dim" style={{ marginTop: 4 }}>{L("", "Prices in Thai baht (THB)", "価格はタイバーツ（THB）表示です")}</p>}
             </>
           )}
+          <ColorApproval id="bib-colors-approved" checked={approved} warn={askApprove}
+            onChange={v => { setApproved(v); if (v) { setAskApprove(false); setErr(""); } }}
+            text={L("ฉันตรวจสีทั้งหมดแล้ว และเข้าใจว่าเมื่อยืนยันสั่งผลิต จะเปลี่ยนสีไม่ได้",
+              "I have checked every colour, and understand they can't be changed once the order is placed",
+              "すべての色を確認しました。ご注文の確定後は色を変更できないことを了承します")}
+            hint={L("สีบนจออาจต่างจากของจริงเล็กน้อย ดูชาร์ตสีและรูปผ้าที่พิมพ์จริงก่อนยืนยัน",
+              "Colours on screen may differ slightly: check the colour chart and the photos of the printed fabric first",
+              "画面の色は実物と多少異なります。カラーチャートと実際に印刷した生地の写真でご確認ください")} />
           {err && <p className="ou-warn" role="alert">⚠ {err}</p>}
           <button className="abtn solid block" style={{ marginTop: 16 }} disabled={busy || !printer || !bd || !!roster.errors.length || (!toAgent && !addrId) || !user.isVerified} onClick={submit}>
             {busy ? L("กำลังสร้างออเดอร์และไฟล์งาน…", "Placing the order and making the files…", "注文と入稿データを作成中…") : L("สั่งผลิต", "Place the order", "注文する")}

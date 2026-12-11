@@ -7,11 +7,24 @@ const valid = {
   trim: "full",
   lines: [{ size: "L", qty: 10 }],
   shippingAddressId: uuid,
+  colorsApproved: true,
 };
 
 describe("CreateOrderSchema", () => {
   it("accepts a minimal valid order", () => {
     expect(CreateOrderSchema.safeParse(valid).success).toBe(true);
+  });
+
+  it("refuses an order designed on the web until the customer approves its colours (they can't change after)", () => {
+    const { colorsApproved, ...unapproved } = valid;
+    for (const body of [unapproved, { ...valid, colorsApproved: false }]) {
+      const r = CreateOrderSchema.safeParse(body);
+      expect(r.success).toBe(false);
+      expect(r.error?.issues.map(i => i.path.join("."))).toContain("colorsApproved");
+    }
+    // an order from the customer's own print files carries the file's colours: no approval asked
+    const { fabric, trim, ...fileOrder } = unapproved;
+    expect(CreateOrderSchema.safeParse({ ...fileOrder, fileId: uuid, product: "bib_r" }).success).toBe(true);
   });
 
   it("rejects an unknown fabric", () => {

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import AppShell from "../../../components/AppShell";
 import { useAuth } from "../../../lib/auth-context";
 import VerifyEmailNotice from "../../../components/VerifyEmailNotice";
+import ColorApproval from "../../../components/ColorApproval";
 import { apiFetch } from "../../../lib/api";
 import { parseOrderDraft, qtyFromRoster, linesFromQty, DRAFT_KEY, type RosterRow } from "../../../lib/order-draft";
 
@@ -50,6 +51,9 @@ function Checkout() {
   const [table, setTable] = useState<Table | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  // "the colours can't change once ordered", ticked before ordering
+  const [approved, setApproved] = useState(false);
+  const [askApprove, setAskApprove] = useState(false);
 
   const totalQty = useMemo(() => SIZES.reduce((s, z) => s + (qty[z] || 0), 0), [qty]);
 
@@ -135,6 +139,7 @@ function Checkout() {
     if (totalQty === 0) { setErr("กรุณาระบุจำนวนอย่างน้อย 1 ไซส์"); return; }
     if (!addrId) { setErr("กรุณาเลือกที่อยู่จัดส่ง"); return; }
     if (rosterOver) { setErr("จำนวนรายชื่อนักกีฬาเกินจำนวนเสื้อของไซส์นั้น"); return; }
+    if (!approved) { setAskApprove(true); setErr("ติ๊กยืนยันสีก่อนสั่งผลิต — สั่งแล้วเปลี่ยนสีไม่ได้"); document.getElementById("colors-approved")?.focus(); return; }
     setBusy(true);
     try {
       const res = await apiFetch<{ id: string; orderNo: string }>("/orders", {
@@ -148,6 +153,7 @@ function Checkout() {
           roster: roster.filter(r => r.playerName || r.number).map(r => ({ ...r, qty: 1 })),
           shippingAddressId: addrId,
           note,
+          colorsApproved: approved,
         }),
       });
       router.push(`/orders/${res.id}`);
@@ -308,6 +314,7 @@ function Checkout() {
               </p>
             </>
           )}
+          <ColorApproval checked={approved} warn={askApprove} onChange={v => { setApproved(v); if (v) { setAskApprove(false); setErr(""); } }} />
           {err && <p style={{ color: "var(--err, #dc2626)", fontSize: 13, marginTop: 12 }}>⚠ {err}</p>}
           <VerifyEmailNotice />
           <button className="abtn solid block" style={{ marginTop: 16 }} disabled={busy || !bd || !addrId || rosterOver || !user.isVerified} onClick={submit}>
