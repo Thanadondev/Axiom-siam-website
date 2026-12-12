@@ -15,6 +15,8 @@ names the colour it sits on when the piece's first shape is not it. `invert` lis
 pattern is drawn as its negative, one piece-sized shape with the motif cut out of it (HG-154's
 tiger front): that shape is taken with the piece around it, even-odd, in the piece's first
 colour. `slots` merges the closest colours until that many are left (a low-poly in 29 greens).
+`skip` {"front"|"back": [x0, y0, x1, y1]} (mm on the upright M) leaves out the shapes lying wholly
+inside that box: a team badge drawn in the pattern's own colour (HJ-427).
 
 Each pattern is written as apps/api/src/bibs/library/<id>.json: side A's front and back, turned
 upright (the print file lays them sideways) and stretched onto the M (as kitPieceSvg does
@@ -139,12 +141,19 @@ def take(spec):
         first = next((hexc(dr[i]["fill"]) for i in range(gs[0][0], gs[0][1]) if dr[i].get("fill") is not None and dr[i].get("items")), None)
         r0 = gs[0][2]
         frame = "".join(("M" if k == 0 else "L") + "%s %s" % tuple(f"{v:.1f}" for v in tf(fitz.Point(*q))) for k, q in enumerate([(r0.x0, r0.y0), (r0.x1, r0.y0), (r0.x1, r0.y1), (r0.x0, r0.y1)])) + "Z"
+        box = spec.get("skip", {}).get(part)
+
+        def boxed(d):
+            if not box or "rect" not in d:
+                return False
+            pts = [tf(fitz.Point(x, y)) for x in (d["rect"].x0, d["rect"].x1) for y in (d["rect"].y0, d["rect"].y1)]
+            return all(box[0] <= x <= box[2] and box[1] <= y <= box[3] for x, y in pts)
         shapes = []
         for g in (spec["take"][part] if isinstance(spec["take"], dict) else spec["take"]):
             a, b, _ = gs[g]
             for i in range(a, b):
                 d = dr[i]
-                if not d.get("items"):
+                if not d.get("items") or boxed(d):
                     continue
                 big = d.get("fill") is not None and d["rect"].width * d["rect"].height > 0.8 * area
                 if big and not inv:

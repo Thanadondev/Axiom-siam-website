@@ -311,5 +311,49 @@
    "#4a2f88",
    "#9e3156"
   ]
+ },
+ {
+  "id": "flowers",
+  "label": [
+   "ลายดอกไม้",
+   "Flowers",
+   "フラワー"
+  ],
+  "printer": "P2",
+  "job": "HJ-067",
+  "body": "#29b3d3",
+  "colors": [
+   "#94c6d3"
+  ]
+ },
+ {
+  "id": "shards",
+  "label": [
+   "ลายเศษกระจก",
+   "Shards",
+   "シャード"
+  ],
+  "printer": "P2",
+  "job": "HJ-427",
+  "body": "#ef4c8e",
+  "colors": [
+   "#2e305e",
+   "#34558a"
+  ]
+ },
+ {
+  "id": "blocks",
+  "label": [
+   "ลายบล็อกแตก",
+   "Broken blocks",
+   "ブロック"
+  ],
+  "printer": "P2",
+  "job": "HJ-029",
+  "body": "#fff200",
+  "colors": [
+   "#fbb040",
+   "#f15a29"
+  ]
  }
 ]

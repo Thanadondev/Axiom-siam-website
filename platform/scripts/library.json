@@ -426,5 +426,90 @@
   ],
   "drop": [],
   "slots": 4
+ },
+ {
+  "id": "flowers",
+  "label": [
+   "ลายดอกไม้",
+   "Flowers",
+   "フラワー"
+  ],
+  "printer": "P2",
+  "job": "HJ-067",
+  "dir": "Z:/@print/P2/Print HJ-067(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "file": "M_16.ai",
+  "take": [
+   0
+  ],
+  "drop": [],
+  "keep": [
+   "#94c6d3",
+   "#249ab7"
+  ],
+  "slots": 1
+ },
+ {
+  "id": "shards",
+  "label": [
+   "ลายเศษกระจก",
+   "Shards",
+   "シャード"
+  ],
+  "printer": "P2",
+  "job": "HJ-427",
+  "dir": "Z:/@print/P2/Print HJ-427(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "file": "M_10.ai",
+  "take": [
+   0
+  ],
+  "drop": [],
+  "keep": [
+   "#2e305e",
+   "#34558a"
+  ],
+  "body": "#ef4c8e",
+  "skip": {
+   "front": [
+    300,
+    135,
+    440,
+    280
+   ]
+  }
+ },
+ {
+  "id": "blocks",
+  "label": [
+   "ลายบล็อกแตก",
+   "Broken blocks",
+   "ブロック"
+  ],
+  "printer": "P2",
+  "job": "HJ-029",
+  "dir": "Z:/@print/P2/Print HJ-029(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "file": "M_43.ai",
+  "take": {
+   "front": [
+    0
+   ],
+   "back": [
+    1
+   ]
+  },
+  "drop": [],
+  "keep": [
+   "#fbb040",
+   "#f15a29"
+  ],
+  "body": "#fff200"
  }
 ]
