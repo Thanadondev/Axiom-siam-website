@@ -352,6 +352,16 @@ describe("colour", () => {
     expect(inkText("#f26522", undefined, "starjet4h")).toBe("C0 M75 Y100 K0");
     // a printer without its own chart yet
     expect(inkText("#f26522", undefined, "fox2h")).toBe("0031  C0 M75 Y100 K0");
+  });
+
+  it("the STARJET2H has its own chart too (P2.ai): the same MASTER recipes, coming out as that printer shows them", async () => {
+    const { chartNumber, inkText } = await import("./color");
+    // Y100 comes out #ffe100 on it (#ffe900 on the STARJET4H); 0171's C100 M50 a brighter blue
+    expect(ink("#ffe100", undefined, "starjet2h")).toEqual({ hex: "#ffe100", cmyk: [0, 0, 100, 0], onChart: true });
+    expect(inkText("#0f4497", undefined, "starjet2h")).toBe("0171  C100 M50 Y0 K0");
+    expect(chartNumber("#0f4497", "starjet2h")).toBe("0171");
+    // a STARJET4H colour it does not show: off its chart
+    expect(ink("#18235c", undefined, "starjet2h").onChart).toBe(false);
     expect(ink("#ffe900", undefined, "fox2h").onChart).toBe(false);
   });
 });

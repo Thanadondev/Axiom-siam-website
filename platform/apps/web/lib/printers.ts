@@ -26,7 +26,7 @@ export interface Printer {
 
 export const PRINTERS: Printer[] = [
   { id: "starjet4h", name: "STARJET4H", tone: ["สีสด ไปจนถึงสีอ่อน", "Bright to light colours", "鮮やかな色から淡い色まで"], palette: "/designer/palettes/starjet4h.json" },
-  { id: "starjet2h", name: "STARJET2H", tone: ["สีสด ไปจนถึงสีอ่อน", "Bright to light colours", "鮮やかな色から淡い色まで"] },
+  { id: "starjet2h", name: "STARJET2H", tone: ["สีสด ไปจนถึงสีอ่อน", "Bright to light colours", "鮮やかな色から淡い色まで"], palette: "/designer/palettes/starjet2h.json" },
   { id: "fox2h", name: "FOX2H", tone: ["สีสด ไปจนถึงสีเข้ม", "Bright to deep colours", "鮮やかな色から濃い色まで"] },
   { id: "fox4h", name: "FOX4H", tone: ["สีสด ไปจนถึงสีเข้มมาก", "Bright to very deep colours", "鮮やかな色からとても濃い色まで"] },
 ];

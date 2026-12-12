@@ -25,6 +25,9 @@ So a customer picks a colour as it really comes out, and the print file carries 
 that makes it.
 
 Usage (from platform/):  python scripts/printer-chart.py "../Color charts/ST4h.ai" starjet4h
+A chart whose SHOW SCREEN squares carry no numbers (P2.ai, the STARJET2H's) takes them from a chart
+laid out the same, by where each square is:
+                         python scripts/printer-chart.py "../Color charts/P2.ai" starjet2h "../Color charts/ST4h.ai"
 Needs PyMuPDF (fitz), Pillow, numpy, and libzstd (Git for Windows has it; else set ZSTD_DLL).
 """
 import base64
@@ -43,6 +46,7 @@ from PIL import Image, ImageCms
 sys.stdout.reconfigure(encoding="utf-8")
 HERE = Path(__file__).resolve().parent.parent  # platform/
 src, printer = Path(sys.argv[1]), sys.argv[2]
+numbers_like = Path(sys.argv[3]) if len(sys.argv) > 3 else None
 doc = fitz.open(src)
 page = doc[0]
 CMYK_TEXT = re.compile(r"C([\d.]+) M([\d.]+) Y([\d.]+) K([\d.]+)")
@@ -70,11 +74,23 @@ def screen(cmyk):
 
 # ---------- SHOW SCREEN: the visible squares and the numbers under them
 content = page.read_contents().decode("latin1")
-fills = [tuple(pct(float(v)) for v in m) for m in re.findall(
-    r"([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)\s+scn\s+(?:/GS\d+ gs\s+)?[\d.-]+ [\d.-]+ [\d.-]+ [\d.-]+ re", content)]
+# each square takes the fill set last: two squares in a row of one colour share one `scn` (P2.ai)
+fills, cur = [], None
+for m in re.finditer(r"([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)\s+scn\b|[\d.-]+ [\d.-]+ [\d.-]+ [\d.-]+ re\b", content):
+    if m.group(1) is not None:
+        cur = tuple(pct(float(v)) for v in m.groups())
+    else:
+        fills.append(cur)
 squares = [d["rect"] for d in page.get_drawings() if d.get("fill") is not None and d["rect"].width > 50]
 labels = [(w[0], w[1], w[4]) for w in page.get_text("words") if re.fullmatch(r"\d{4}", w[4])]
-assert len(fills) == len(squares) == len(labels), (len(fills), len(squares), len(labels))
+if not labels and numbers_like:
+    # no numbers under the squares: the other chart's, square by square at the same place
+    like = fitz.open(numbers_like)[0]
+    like_sq = [d["rect"] for d in like.get_drawings() if d.get("fill") is not None and d["rect"].width > 50]
+    assert sorted((round(r.x0), round(r.y0)) for r in like_sq) == sorted((round(r.x0), round(r.y0)) for r in squares), \
+        f"{numbers_like.name}'s squares are not where {src.name}'s are"
+    labels = [(w[0], w[1], w[4]) for w in like.get_text("words") if re.fullmatch(r"\d{4}", w[4])]
+assert None not in fills and len(fills) == len(squares) == len(labels), (len(fills), len(squares), len(labels))
 show = {}
 for fill, sq in zip(fills, squares):
     # its number starts just inside the square's bottom edge, at its left
