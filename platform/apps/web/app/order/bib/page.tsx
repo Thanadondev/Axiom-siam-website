@@ -971,7 +971,7 @@ function SideCard({ L, title, side, onChange, source, onInk }: { L: ReturnType<t
   const set = (p: Partial<Side>) => onChange({ ...side, ...p });
   const setRib = (z: keyof Side["rib"], c: string) => onChange({ ...side, rib: { ...side.rib, [z]: c } });
   // a name / number colour that melts into the body or the pattern (blue on blue stripes)
-  const clash = inkClashes({ body: side.body, pattern: side.pattern, patternColor: side.pattern === "library" ? undefined : side.patternColor, ink: side.ink, inkOutline: side.outline ? side.inkOutline : null });
+  const clash = inkClashes(inkLook(side));
   const previews = usePatternPreviews(true);
   const fromJob = side.pattern === "library" ? previews?.library?.find(e => e.id === side.library?.id) : undefined;
   return (
@@ -1080,10 +1080,16 @@ function PatternThumb({ id, previews, body, color }: { id: BibPattern; previews:
   );
 }
 
+/** what the names and numbers sit on: the body, and the pattern's colour or a real job's pattern's colours */
+const inkLook = (side: Side) => ({
+  body: side.body, pattern: side.pattern, ink: side.ink, inkOutline: side.outline ? side.inkOutline : null,
+  ...(side.pattern === "library" ? { patternColors: side.library?.colors ?? [] } : { patternColor: side.patternColor }),
+});
+
 /** a side's name and number colour, and its keyline; warns when they'd melt into the body or the pattern */
 function InkFields({ L, title, side, onChange }: { L: ReturnType<typeof tri>; title?: string; side: Side; onChange: (s: Side) => void }) {
   const set = (p: Partial<Side>) => onChange({ ...side, ...p });
-  const clash = inkClashes({ body: side.body, pattern: side.pattern, patternColor: side.patternColor, ink: side.ink, inkOutline: side.outline ? side.inkOutline : null });
+  const clash = inkClashes(inkLook(side));
   return (
     <div className="bd-ink">
       {title && <span className="bd-ink-side">{title}</span>}
