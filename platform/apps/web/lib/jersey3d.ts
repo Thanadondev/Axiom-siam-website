@@ -48,6 +48,8 @@ export interface JerseyLook {
   prints?: { front: string; back: string; map: { W: number; top: number; H: number } };
   /** each band in its own colour (the bib's ribs), instead of `colors.trim` where the trim level puts one */
   ribs?: { neck: string; arm: string; hem: string };
+  /** a bib made without rib bands: the band strips are left off, the edge is the cut fabric */
+  noBands?: boolean;
   /**
    * the inside of the fabric, painted as this look: a reversible bib's other side (or a one-sided
    * bib's own print, showing through the mesh). Draped models only (they carry the flat-pattern
@@ -1020,6 +1022,7 @@ export function buildJerseyFromModel(THREE: any, root: any, opts: { hanger?: boo
       mats.Trim_Neck.color.copy(lin(THREE, rib ? rib.neck : edges.neck ? c.trim : c.body));
       mats.Trim_Arm.color.copy(lin(THREE, rib ? rib.arm : edges.arm ? c.trim : sleeved ? c.sleeve : c.body));
       mats.Trim_Hem.color.copy(lin(THREE, rib ? rib.hem : edges.hem ? c.trim : c.body));
+      for (const m of [mats.Trim_Neck, mats.Trim_Arm, mats.Trim_Hem]) m.visible = !look.noBands;
       mats.Waistband.color.copy(lin(THREE, edges.neck ? c.trim : c.body)); // shorts / track pants
       mats.Hood.color.copy(lin(THREE, c.body)); // hoodie
       mats.Pocket.color.copy(lin(THREE, c.body));

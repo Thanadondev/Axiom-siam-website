@@ -330,7 +330,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
         fabric: "mesh",
         // drawn by the pieces; the number still names the locker on the floor
         name: "", number: sample?.number ?? "", font: "block", logo: null,
-        ...(s.ribs ? { ribs: s.rib } : {}),
+        ...(s.ribs ? { ribs: s.rib } : { noBands: true }),
         ...(pieces?.sides[i] ? { prints: { ...pieces.sides[i], map: pieces.map } } : {}),
       };
     };
