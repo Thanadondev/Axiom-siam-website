@@ -979,6 +979,9 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
             loading: L("กำลังโหลด…", "Loading…", "読み込み中…"),
             pick: L("แตะสีเพื่อดูเลขสีและค่า CMYK ที่โรงงานพิมพ์", "Tap a colour for its number and the CMYK the factory prints", "色をタップすると番号と工場で印刷するCMYK値が表示されます"),
             count: n => L(`${n} สี`, `${n} colours`, `${n}色`),
+            master: L("สี MASTER", "MASTER colour", "MASTERの色"),
+            show: L("สี SHOW SCREEN", "SHOW SCREEN colour", "SHOW SCREENの色"),
+            fabric: L("รูปผ้าพิมพ์จริง", "Printed fabric", "プリントした生地"),
           }} />
       )}
     </PaletteSource.Provider>,

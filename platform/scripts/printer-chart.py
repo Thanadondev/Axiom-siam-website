@@ -2,7 +2,9 @@
 A printer's own colour chart, from the factory's Illustrator file of it (e.g.
 ST4h.ai for the STARJET4H), as the website's colour data:
 
-  apps/web/public/designer/palettes/<printer>.json      the swatches the bib designer offers
+  apps/web/public/designer/palettes/<printer>.json      the swatches the bib designer offers: n its number, c its
+                                                        SHOW SCREEN colour, k its MASTER CMYK, m that CMYK as
+                                                        Illustrator shows it, p its photo
   apps/web/public/designer/palettes/<printer>/NNNN.jpg  each one as printed (the hover photo)
   apps/api/src/bibs/charts/<printer>.json               screen colour -> the CMYK the print files use
 
@@ -225,7 +227,8 @@ api.parent.mkdir(parents=True, exist_ok=True)
 swatches = []
 for n in numbers:
     photos[n].save(pics / f"{n}.jpg", quality=95, subsampling=0, optimize=True)
-    swatches.append({"n": n, "c": screen(show[n]), "k": master[n], "p": f"/designer/palettes/{printer}/{n}.jpg"})
+    mc = tuple(float(v) for v in CMYK_TEXT.fullmatch(master[n]).groups())
+    swatches.append({"n": n, "c": screen(show[n]), "k": master[n], "m": screen(mc), "p": f"/designer/palettes/{printer}/{n}.jpg"})
 with io.open(web, "w", encoding="utf-8", newline="\n") as f:
     f.write("[\n" + ",\n".join(json.dumps(s) for s in swatches) + "\n]\n")
 colors, nums = {}, {}

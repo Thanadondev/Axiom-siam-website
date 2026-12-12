@@ -19,7 +19,8 @@ import { DTP_PALETTE } from "../lib/printers";
  * SHOW SCREEN), k: the CMYK the factory prints (its MASTER), n: the swatch's number on the paper
  * chart, p: a photo of the swatch printed on fabric and pressed (printers' charts)
  */
-export interface Swatch { c: string; k: string; n?: string; p?: string }
+/** c: the colour shown (a printer's SHOW SCREEN); k: the CMYK printed (MASTER); m: that CMYK on screen; p: a photo of it printed */
+export interface Swatch { c: string; k: string; n?: string; p?: string; m?: string }
 
 /** a swatch as the print floor names it: "0031 · C0 M75 Y100 K0" */
 export const swatchLabel = (s: Swatch) => (s.n ? `${s.n} · ${s.k}` : s.k);
