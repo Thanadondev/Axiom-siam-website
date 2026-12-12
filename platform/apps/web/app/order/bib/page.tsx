@@ -190,12 +190,24 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   // opened from a job on /works (?from=<its dir>): that job's printer and colours to start from
   const from = useSearchParams().get("from");
   const [fromWork, setFromWork] = useState<Work | null>(null);
+  // a reload comes back to the step and the choices it left (this tab only); a link from /works
+  // sets its job up only the first time, not again over what was changed since
+  const [restored, setRestored] = useState(false);
   useEffect(() => {
+    const d = readDraft();
+    if (d && (d.from ?? null) === from) {
+      setStep(d.step); setPrinter(d.printer); setProduct(d.product); setTeam(d.team); setFont(d.font);
+      setTeamFont(d.teamFont); setShow(d.show); setTextScale(d.textScale); setLogoPos(d.logoPos); setNumberPos(d.numberPos);
+      setSides(d.sides); setLogo(d.logo); setSponsors(d.sponsors); setRosterText(d.rosterText); setRun(d.run);
+      setDelivery(d.delivery); setNote(d.note);
+    }
+    setRestored(true);
     if (!from) return;
     let live = true;
     loadWorks().then(async all => {
       const w = all.find(x => x.dir === from);
       if (!w) return;
+      if (d && (d.from ?? null) === from) { if (live) setFromWork(w); return; }
       const pid = WORK_PRINTER[w.printer] ?? null;
       // the job's own colours straight onto its printer's chart (not by way of the chart showing now)
       const chart = await loadPalette(paletteOf(pid));
@@ -215,7 +227,12 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
       setStep("team");
     }).catch(() => {});
     return () => { live = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from]);
+  useEffect(() => {
+    if (!restored) return;
+    saveDraft({ v: DRAFT_V, from: from ?? null, step, printer, product, team, font, teamFont, show, textScale, logoPos, numberPos, sides, logo, sponsors, rosterText, run, delivery, note });
+  }, [restored, from, step, printer, product, team, font, teamFont, show, textScale, logoPos, numberPos, sides, logo, sponsors, rosterText, run, delivery, note]);
   const stepBar = useRef<HTMLDivElement>(null);
   const go = (id: StepId) => {
     setStep(id);
@@ -414,6 +431,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
           colorsApproved: true,
         }),
       });
+      clearDraft();
       router.push(`/orders/${res.id}`);
     } catch (e: any) {
       setErr(isUnverified(e) ? L("กรุณายืนยันอีเมลก่อนสั่งผลิต", "Please confirm your email before ordering", "ご注文の前にメールアドレスを確認してください")
@@ -1119,6 +1137,30 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
 
 /** the designer's steps, in order (sideB on an R-bib only) */
 type StepId = "printer" | "product" | "team" | "logo" | "sponsors" | "sideA" | "sideB" | "roster" | "delivery";
+
+/** the designer as it was left, kept for this tab (sessionStorage) so a reload doesn't start over */
+const DRAFT_KEY = "axiom.bib-draft", DRAFT_V = 1;
+type Draft = {
+  v: number; from: string | null; step: StepId; printer: PrinterId | null; product: Product; team: string; font: FontId;
+  teamFont: { url: string; name: string; family: string } | null; show: Show; textScale: Partial<Record<TextItem, number>>;
+  logoPos: Pos; numberPos: Pos; sides: [Side, Side];
+  logo: { url: string; name: string; data: string; w: number; h: number; svg: boolean } | null;
+  sponsors: Partial<Record<SponsorSlot, SponsorImg>>; rosterText: string; run: { size: BibSize; count: number; from: number };
+  delivery: "address" | "agent"; note: string;
+};
+function readDraft(): Draft | null {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "null");
+    return d && d.v === DRAFT_V ? d : null;
+  } catch { return null; }
+}
+function saveDraft(d: Draft) {
+  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch {
+    // a big logo can pass the browser's quota: keep the rest, the logos are uploaded again
+    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, logo: null, sponsors: {} })); } catch { /* storage off */ }
+  }
+}
+function clearDraft() { try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* storage off */ } }
 
 /** a sponsor's logo as uploaded: its stored URL, the picture to show, its pixel size */
 type SponsorImg = { url: string; data: string; w: number; h: number };
