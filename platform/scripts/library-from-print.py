@@ -9,7 +9,12 @@ the background pattern, then the team's lettering and logos (the player's number
 outside them). `take` names the groups, counted on side A's front, that are the pattern;
 or {"front": [...], "back": [...]} when the back's groups run differently; `drop` lists colours to
 leave out (a rib band drawn inside the pattern's group). The cut line (the factory's grey) is
-always left out.
+always left out. `side` ("A" or "B", default "A") is the row the pattern is taken from; `keep`,
+when given, lists the only colours taken (a pattern that shares its group with a logo); `body`
+names the colour it sits on when the piece's first shape is not it. `invert` lists parts whose
+pattern is drawn as its negative, one piece-sized shape with the motif cut out of it (HG-154's
+tiger front): that shape is taken with the piece around it, even-odd, in the piece's first
+colour. `slots` merges the closest colours until that many are left (a low-poly in 29 greens).
 
 Each pattern is written as apps/api/src/bibs/library/<id>.json: side A's front and back, turned
 upright (the print file lays them sideways) and stretched onto the M (as kitPieceSvg does
@@ -119,9 +124,10 @@ def take(spec):
     dr = page.get_drawings(extended=True)
     groups = piece_groups(dr)
     drop = {c.lower() for c in spec.get("drop", [])} | {CUT_GREY}
+    keep = {c.lower() for c in spec["keep"]} if spec.get("keep") else None
     pieces, count, body = {}, {}, None
     for part in ("front", "back"):
-        gs = groups[("A", part)]
+        gs = groups[(spec.get("side", "A"), part)]
         tf, size = upright(gs[0][2], part)
         area = gs[0][2].width * gs[0][2].height
         # the body: the big shape the piece starts with
@@ -129,6 +135,10 @@ def take(spec):
             d = dr[i]
             if d.get("fill") is not None and d.get("items") and d["rect"].width * d["rect"].height > 0.8 * area:
                 body = body or hexc(d["fill"]); break
+        inv = part in spec.get("invert", [])
+        first = next((hexc(dr[i]["fill"]) for i in range(gs[0][0], gs[0][1]) if dr[i].get("fill") is not None and dr[i].get("items")), None)
+        r0 = gs[0][2]
+        frame = "".join(("M" if k == 0 else "L") + "%s %s" % tuple(f"{v:.1f}" for v in tf(fitz.Point(*q))) for k, q in enumerate([(r0.x0, r0.y0), (r0.x1, r0.y0), (r0.x1, r0.y1), (r0.x0, r0.y1)])) + "Z"
         shapes = []
         for g in (spec["take"][part] if isinstance(spec["take"], dict) else spec["take"]):
             a, b, _ = gs[g]
@@ -136,13 +146,18 @@ def take(spec):
                 d = dr[i]
                 if not d.get("items"):
                     continue
-                if d.get("fill") is not None and d["rect"].width * d["rect"].height > 0.8 * area:
+                big = d.get("fill") is not None and d["rect"].width * d["rect"].height > 0.8 * area
+                if big and not inv:
                     continue  # the body itself, not the pattern
+                if inv:
+                    if d.get("fill") is not None:
+                        shapes.append({"c": first, "d": frame + path_d(d, tf), "eo": 1}); count[first] = count.get(first, 0) + 1
+                    continue
                 for kind in ("fill", "color"):
                     if d.get(kind) is None or (kind == "color" and not d.get("width")):
                         continue
                     c = hexc(d[kind])
-                    if c in drop:
+                    if c in drop or (keep is not None and c not in keep):
                         continue
                     s = {"c": c, "d": path_d(d, tf)}
                     if kind == "fill" and d.get("even_odd"):
@@ -152,13 +167,25 @@ def take(spec):
                     shapes.append(s)
                     count[c] = count.get(c, 0) + 1
         pieces[part] = shapes
+    into = {c: c for c in count}
+    if spec.get("slots"):
+        rgb = lambda c: [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+        live = dict(count)
+        while len(live) > spec["slots"]:
+            a, b = min(((a, b) for a in live for b in live if a < b), key=lambda ab: sum((x - y) ** 2 for x, y in zip(rgb(ab[0]), rgb(ab[1]))))
+            keep_c, gone = (a, b) if live[a] >= live[b] else (b, a)
+            live[keep_c] += live.pop(gone)
+            for c in into:
+                if into[c] == gone:
+                    into[c] = keep_c
+        count = live
     colors = sorted(count, key=lambda c: -count[c])
     slot = {c: i for i, c in enumerate(colors)}
     for part in pieces:
         for s in pieces[part]:
-            s["c"] = slot[s.pop("c")]
+            s["c"] = slot[into[s.pop("c")]]
     return {"id": spec["id"], "label": spec["label"], "printer": spec["printer"], "job": spec["job"], "size": size,
-            "body": body or "#ffffff", "colors": colors, "front": pieces["front"], "back": pieces["back"]}
+            "body": spec.get("body") or body or "#ffffff", "colors": colors, "front": pieces["front"], "back": pieces["back"]}
 
 
 def picture(pat, path, height=200):

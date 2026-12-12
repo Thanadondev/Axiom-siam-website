@@ -41,7 +41,7 @@ export const libraryPicture = (id: string) => `/designer/bib-library/${id}.jpg`;
 export interface PatternPreviews { w: number; h: number; cut: string; patterns: Partial<Record<BibPattern, string>>; library?: LibraryPattern[] }
 
 /** raise when the patterns change: browsers keep the previews a few minutes, under their address */
-const PREVIEWS_VERSION = 2;
+const PREVIEWS_VERSION = 3;
 let loading: Promise<PatternPreviews> | null = null;
 /** loaded once a picker shows (the shapes come to some 100 kB), then kept for the visit */
 export function usePatternPreviews(want: boolean): PatternPreviews | null {
