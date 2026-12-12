@@ -6,6 +6,13 @@ import { parsePath, pathData, type Seg } from "./path";
 import { armpitY, BASE_WIDTH, piecesFor, ribsFor, SIZE_NAME, TEMPLATE, type BibSize, type Part, type Piece } from "./template";
 import { cmykText, ink, inkText, tintPng } from "./color";
 import { textShape } from "./text";
+import { libraryEntry } from "./library";
+
+/** a side's colours in a pattern from a real job: the team's, or the job's own where it kept them */
+const libraryColors = (sd: SideLook) => {
+  const e = sd.pattern === "library" && sd.library ? libraryEntry(sd.library.id) : undefined;
+  return e ? e.colors.map((c, i) => sd.library?.colors?.[i] ?? c) : [];
+};
 
 /**
  * The order sheet the graphics team sends with every job: the bib front and
@@ -222,7 +229,7 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
   // ---- footer
   const fy = H - 230;
   // colours off the factory chart, as converted, so the team can check them
-  const off = [...new Set(d.sides.flatMap(sd => [sd.body, sd.patternColor, sd.ink, sd.inkOutline, sd.rib?.neck, sd.rib?.arm, sd.rib?.hem]))]
+  const off = [...new Set(d.sides.flatMap(sd => [sd.body, sd.pattern === "library" ? undefined : sd.patternColor, ...libraryColors(sd), sd.ink, sd.inkOutline, sd.rib?.neck, sd.rib?.arm, sd.rib?.hem]))]
     .filter((h): h is string => !!h).map(h => ink(h, undefined, d.printer)).filter(i => !i.onChart);
   const notes = [...(meta.notes ?? [])];
   if (off.length) notes.push(`Off-chart colours, converted: ${off.map(i => `${i.hex.toUpperCase()} → ${cmykText(i.cmyk)}`).join("   ")}`);

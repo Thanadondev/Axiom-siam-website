@@ -1,16 +1,19 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import AppShell from "../../../components/AppShell";
 import VerifyEmailNotice, { isUnverified } from "../../../components/VerifyEmailNotice";
-import SwatchPicker, { PaletteSource, usePalette, nearestSwatch } from "../../../components/SwatchPicker";
+import SwatchPicker, { PaletteSource, usePalette, loadPalette, nearestSwatch, type Swatch } from "../../../components/SwatchPicker";
 import { PRINTERS, paletteOf, printerById, printerImage, type PrinterId } from "../../../lib/printers";
 import PrinterScene from "../../../components/PrinterScene";
 import ColorChart from "../../../components/ColorChart";
 import LockerScene, { type LockerView } from "../../../components/LockerScene";
+import ColorApproval from "../../../components/ColorApproval";
 import { kitById } from "../../../lib/kits";
+import { loadWorks, workPiece, WORK_PRINTER, type Work, type WorkSide } from "../../../lib/works";
+import { BIB_PATTERNS, libraryPicture, usePatternPreviews, type BibPattern, type PatternPreviews } from "../../../lib/bib-patterns";
 import type { JerseyLook } from "../../../lib/jersey3d";
 import { useAuth } from "../../../lib/auth-context";
 import { inkClashes } from "../../../lib/ink-contrast";
@@ -38,9 +41,12 @@ const BIB_KIT = kitById("bib")!;
 type Pieces = { map: { W: number; top: number; H: number }; sides: { front: string; back: string }[] };
 
 type Product = "bib_r" | "bib_n";
-type Pattern = "plain" | "stripes" | "hoops";
+/** a drawn pattern, or "library": one taken from a real job (Side.library) */
+type Pattern = BibPattern | "library";
 interface Side {
   body: string; pattern: Pattern; patternColor: string; ink: string;
+  /** the real job's pattern, and a colour for each of its colours */
+  library?: { id: string; colors: string[] };
   outline: boolean; inkOutline: string;
   ribs: boolean; rib: { neck: string; arm: string; hem: string };
 }
@@ -80,11 +86,27 @@ type TextItem = (typeof TEXT_SIZE)[keyof typeof TEXT_SIZE]["item"];
 /** where the chest logo / the front number goes, as you look at the front */
 type Pos = "left" | "center" | "right";
 
+/** a side on a printer's chart: a colour it doesn't print moves to its nearest one (white is the cloth itself) */
+function fitSide(palette: Swatch[], x: Side): Side {
+  const has = new Set(palette.map(c => c.c.toLowerCase()));
+  const fit = (hex: string) => (hex.toLowerCase() === WHITE || has.has(hex.toLowerCase()) ? hex : nearestSwatch(palette, hex)?.c ?? hex);
+  return {
+    ...x, body: fit(x.body), patternColor: fit(x.patternColor), ink: fit(x.ink), inkOutline: fit(x.inkOutline),
+    ...(x.library ? { library: { ...x.library, colors: x.library.colors.map(fit) } } : {}),
+    rib: { neck: fit(x.rib.neck), arm: fit(x.rib.arm), hem: fit(x.rib.hem) },
+  };
+}
+
+/** the 3D bib's own pattern nearest each (shown only until the API's drawn pieces arrive) */
+const LOOK_PATTERN: Partial<Record<Pattern, JerseyLook["pattern"]>> = {
+  stripes: "stripes", hoops: "bibHoops", diagonal: "diagonal", chest: "chest", side: "side", pin: "pin", rings: "hoops",
+};
+
 /** what the API takes (bibs/design.ts) */
 function sideOut(s: Side) {
   return {
     body: s.body, pattern: s.pattern, ink: s.ink,
-    ...(s.pattern !== "plain" ? { patternColor: s.patternColor } : {}),
+    ...(s.pattern === "library" ? (s.library ? { library: s.library } : {}) : s.pattern !== "plain" ? { patternColor: s.patternColor } : {}),
     ...(s.outline ? { inkOutline: s.inkOutline } : {}),
     ...(s.ribs ? { rib: s.rib } : {}),
   };
@@ -159,9 +181,41 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   const [note, setNote] = useState("");
   const [bd, setBd] = useState<Breakdown | null>(null);
   const [busy, setBusy] = useState(false);
+  // ordering pops up "the colours can't change once ordered": the order goes only from its confirm button
+  const [approving, setApproving] = useState(false);
+  const closeApproval = useCallback(() => setApproving(false), []);
   const [err, setErr] = useState("");
   // one step at a time (the product, the team name, … the delivery); any step can be opened from the bar
   const [step, setStep] = useState<StepId>("printer");
+  // opened from a job on /works (?from=<its dir>): that job's printer and colours to start from
+  const from = useSearchParams().get("from");
+  const [fromWork, setFromWork] = useState<Work | null>(null);
+  useEffect(() => {
+    if (!from) return;
+    let live = true;
+    loadWorks().then(async all => {
+      const w = all.find(x => x.dir === from);
+      if (!w) return;
+      const pid = WORK_PRINTER[w.printer] ?? null;
+      // the job's own colours straight onto its printer's chart (not by way of the chart showing now)
+      const chart = await loadPalette(paletteOf(pid));
+      if (!live) return;
+      const sideOf = (x: WorkSide, base: Side): Side => {
+        const c = w.colors[x];
+        return {
+          ...base, body: c.body, pattern: "plain", ink: c.ink,
+          outline: Boolean(c.keyline), inkOutline: c.keyline ?? base.inkOutline,
+          ribs: true, rib: { ...w.ribs[x] },
+        };
+      };
+      if (pid) setPrinter(pid);
+      setProduct("bib_r");
+      setSides([fitSide(chart, sideOf("A", SIDE_A)), fitSide(chart, sideOf("B", SIDE_B))]);
+      setFromWork(w);
+      setStep("team");
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [from]);
   const stepBar = useRef<HTMLDivElement>(null);
   const go = (id: StepId) => {
     setStep(id);
@@ -187,20 +241,15 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   }), [product, team, font, teamFont, show, textScale, logoLeft, logoCenter, numberCenter, numberRight, sponsors, used, roster, printer]);
 
   // another printer, another chart: a colour it doesn't print moves to its nearest one
+  // and a colour that comes in from elsewhere (a pattern from a real job brings the job's own) likewise
   const palette = usePalette(paletteOf(printer));
   useEffect(() => {
     if (!palette.length) return;
-    const has = new Set(palette.map(c => c.c.toLowerCase()));
-    const fit = (hex: string) => (hex.toLowerCase() === WHITE || has.has(hex.toLowerCase()) ? hex : nearestSwatch(palette, hex)?.c ?? hex);
-    const fitSide = (x: Side): Side => ({
-      ...x, body: fit(x.body), patternColor: fit(x.patternColor), ink: fit(x.ink), inkOutline: fit(x.inkOutline),
-      rib: { neck: fit(x.rib.neck), arm: fit(x.rib.arm), hem: fit(x.rib.hem) },
-    });
     setSides(prev => {
-      const next = prev.map(fitSide) as [Side, Side];
+      const next = prev.map(x => fitSide(palette, x)) as [Side, Side];
       return JSON.stringify(next) === JSON.stringify(prev) ? prev : next;
     });
-  }, [palette]);
+  }, [palette, sides]);
 
   // ---------- data
   useEffect(() => {
@@ -275,7 +324,8 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
       const s = sides[i];
       return {
         colors: { body: s.body, sleeve: s.body, trim: s.ribs ? s.rib.neck : s.body, stripe: s.patternColor, number: s.ink },
-        pattern: s.pattern === "stripes" ? "stripes" : s.pattern === "hoops" ? "bibHoops" : "none",
+        // until the drawn pieces come: the 3D's own look nearest the pattern
+        pattern: LOOK_PATTERN[s.pattern] ?? "none",
         trim: s.ribs ? "full" : "none",
         fabric: "mesh",
         // drawn by the pieces; the number still names the locker on the floor
@@ -342,12 +392,15 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
 
   const setSide = (i: 0 | 1, s: Side) => setSides(prev => (i === 0 ? [s, prev[1]] : [prev[0], s]));
 
-  async function submit() {
+  /** `approved`: from the colour approval's confirm button; otherwise it pops up first */
+  async function submit(approved = false) {
     setErr("");
     if (!printer) { setErr(L("เลือกเครื่องพิมพ์ก่อน", "Choose the printer first", "先にプリンターを選んでください")); go("printer"); return; }
     if (!totalQty) { setErr(L("ใส่รายชื่อหรือเบอร์อย่างน้อย 1 ตัว", "Add at least one bib to the list", "リストに1枚以上追加してください")); go("roster"); return; }
     if (roster.errors.length) { setErr(L("มีบรรทัดในรายชื่อที่อ่านไม่ได้ — แก้ก่อนสั่ง", "Some lines in the list couldn't be read — fix them first", "読み取れない行があります。修正してから注文してください")); go("roster"); return; }
     if (!toAgent && !addrId) { setErr(L("กรุณาเลือกที่อยู่จัดส่ง", "Please choose a shipping address", "お届け先を選択してください")); go("delivery"); return; }
+    if (!approved) { setApproving(true); return; }
+    setApproving(false);
     if (!token) return;
     setBusy(true);
     try {
@@ -358,6 +411,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
           logoUrl: show.frontLogo ? logo?.url : undefined,
           ...(toAgent ? { delivery: "agent" } : { shippingAddressId: addrId }),
           note,
+          colorsApproved: true,
         }),
       });
       router.push(`/orders/${res.id}`);
@@ -378,7 +432,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
         <div className="eyebrow">{L("ออกแบบเอี๊ยมบนเว็บ", "Design your bibs", "Webでビブスをデザイン")}</div>
         <h1 className="atitle">{L("เข้าสู่ระบบเพื่อออกแบบและสั่งผลิต", "Please sign in to design and order", "デザイン・ご注文にはログインが必要です")}</h1>
         <p className="asub">{L("แบบ โลโก้ และออเดอร์จะเก็บไว้ในบัญชีของคุณ", "Your designs, logo and orders are kept in your account", "デザイン・ロゴ・ご注文はアカウントに保存されます")}</p>
-        <Link className="abtn solid" href={`/login?next=${encodeURIComponent("/order/bib")}`}>{L("เข้าสู่ระบบ", "Sign in", "ログイン")}</Link>
+        <Link className="abtn solid" href={`/login?next=${encodeURIComponent(from ? `/order/bib?from=${encodeURIComponent(from)}` : "/order/bib")}`}>{L("เข้าสู่ระบบ", "Sign in", "ログイン")}</Link>
       </div>,
       true,
     );
@@ -426,6 +480,18 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
           </div>
 
           <VerifyEmailNotice lang={lang} />
+          {fromWork && (
+            <div className="acard bd-from" role="status">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={workPiece(fromWork, "A", "front")} alt="" />
+              <p>
+                {L(`เริ่มจากงาน ${fromWork.job}: ตั้งเครื่องพิมพ์ สีตัวเสื้อ สีขอบ และสีชื่อ-เบอร์ ให้ใกล้เคียงงานนี้จากชาร์ตสีแล้ว ส่วนลาย โลโก้ และสปอนเซอร์ของงานเดิมไม่ได้ติดมาด้วย เปลี่ยนได้ทุกอย่าง`,
+                  `Started from job ${fromWork.job}: the printer and the body, band and lettering colours are set close to it, from the colour chart. Its print, logos and sponsors don't come along. Change anything.`,
+                  `作品 ${fromWork.job} から開始：プリンターと地色・リブ・文字の色をカラーチャートから近い色で設定しました。元の柄・ロゴ・スポンサーは含まれません。すべて変更できます。`)}
+                {" "}<Link className="dlink" href="/works">{L("ดูงานอื่น", "Other jobs", "ほかの作品")}</Link>
+              </p>
+            </div>
+          )}
           <div className="acard bd-stepbar" ref={stepBar}>
             <ol className="bd-steps" aria-label={L("ขั้นตอน", "Steps", "ステップ")}>
               {steps.map((x, i) => (
@@ -758,7 +824,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
             <span className="dim">{L(`ขั้นที่ ${at + 1} จาก ${steps.length}`, `Step ${at + 1} of ${steps.length}`, `ステップ ${at + 1}／${steps.length}`)}</span>
             {next
               ? <button type="button" className="abtn solid" disabled={!printer} onClick={() => go(next.id)}>{L("ถัดไป", "Next", "次へ")}: {next.label} →</button>
-              : <button type="button" className="abtn solid" disabled={busy || !printer || !bd || !!roster.errors.length || (!toAgent && !addrId) || !user.isVerified} onClick={submit}>
+              : <button type="button" className="abtn solid" disabled={busy || !printer || !bd || !!roster.errors.length || (!toAgent && !addrId) || !user.isVerified} onClick={() => submit()}>
                   {busy ? L("กำลังสร้างออเดอร์…", "Placing the order…", "注文を作成中…") : L("สั่งผลิต", "Place the order", "注文する")}
                 </button>}
           </div>
@@ -846,7 +912,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
             </>
           )}
           {err && <p className="ou-warn" role="alert">⚠ {err}</p>}
-          <button className="abtn solid block" style={{ marginTop: 16 }} disabled={busy || !printer || !bd || !!roster.errors.length || (!toAgent && !addrId) || !user.isVerified} onClick={submit}>
+          <button className="abtn solid block" style={{ marginTop: 16 }} disabled={busy || !printer || !bd || !!roster.errors.length || (!toAgent && !addrId) || !user.isVerified} onClick={() => submit()}>
             {busy ? L("กำลังสร้างออเดอร์และไฟล์งาน…", "Placing the order and making the files…", "注文と入稿データを作成中…") : L("สั่งผลิต", "Place the order", "注文する")}
           </button>
           <p className="dim" style={{ marginTop: 10 }}>
@@ -854,6 +920,38 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
           </p>
         </div>
       </div>
+      <ColorApproval open={approving} onBack={closeApproval} onConfirm={() => submit(true)}
+        labels={{
+          title: L("ยืนยันสีก่อนสั่งผลิต", "Approve the colours", "色の最終確認"),
+          warn: L("เมื่อยืนยันสั่งผลิตแล้ว จะเปลี่ยนสีไม่ได้", "Once ordered, the colours can't be changed", "ご注文の確定後は色を変更できません"),
+          body: L(`โรงงานจะพิมพ์ด้วยเครื่อง ${printer ? printerById(printer).name : ""} ตามสีด้านล่างนี้ทุกสี`, `The factory prints every colour below on the ${printer ? printerById(printer).name : ""}`, `以下のすべての色を ${printer ? printerById(printer).name : ""} で印刷します`),
+          hint: L("สีบนจออาจต่างจากของจริงเล็กน้อย ดูชาร์ตสีและรูปผ้าที่พิมพ์จริงก่อนยืนยัน", "Colours on screen may differ slightly: check the colour chart and the photos of the printed fabric first", "画面の色は実物と多少異なります。カラーチャートと実際に印刷した生地の写真でご確認ください"),
+          back: L("กลับไปตรวจสี", "Back to the colours", "色を見直す"),
+          confirm: L("ยืนยันสี และสั่งผลิต", "Approve and order", "色を確定して注文する"),
+        }}>
+        {used.map((s, i) => (
+          <div key={i} className="ca-side">
+            {product === "bib_r" && <b>{L(`ด้าน ${"AB"[i]}`, `Side ${"AB"[i]}`, `${"AB"[i]}面`)}</b>}
+            {([
+              [L("สีพื้น", "Body", "地色"), s.body],
+              ...(s.pattern === "library" ? (s.library?.colors ?? []).map((c, k) => [L(`สีลาย ${k + 1}`, `Pattern ${k + 1}`, `柄 ${k + 1}`), c])
+                : s.pattern !== "plain" ? [[L("สีลาย", "Pattern", "柄"), s.patternColor]] : []),
+              [L("ชื่อ / เบอร์", "Name / number", "名前・番号"), s.ink],
+              ...(s.outline ? [[L("ขอบตัวอักษร", "Lettering outline", "文字のふち"), s.inkOutline]] : []),
+              ...(s.ribs ? [[L("ขอบคอ", "Neck", "首"), s.rib.neck], [L("ขอบแขน", "Armholes", "袖ぐり"), s.rib.arm], [L("ขอบชาย", "Hem", "裾"), s.rib.hem]] : []),
+            ] as [string, string][]).map(([what, hex]) => {
+              const sw = palette.find(c => c.c.toLowerCase() === hex.toLowerCase());
+              return (
+                <div key={what} className="ca-row">
+                  <i style={{ background: hex }} />
+                  <span>{what}</span>
+                  <code>{hex.toLowerCase() === WHITE ? L("ขาว (สีผ้า)", "White (the fabric)", "白（生地の色）") : sw ? (sw.n ? `${sw.n} · ${sw.k}` : sw.k) : hex}</code>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </ColorApproval>
       {chartOf && (
         <ColorChart src={paletteOf(chartOf)} onClose={closeChart}
           title={L(`ชาร์ตสี ${printerById(chartOf).name}`, `${printerById(chartOf).name} colour chart`, `${printerById(chartOf).name} カラーチャート`)}
@@ -873,7 +971,9 @@ function SideCard({ L, title, side, onChange, source, onInk }: { L: ReturnType<t
   const set = (p: Partial<Side>) => onChange({ ...side, ...p });
   const setRib = (z: keyof Side["rib"], c: string) => onChange({ ...side, rib: { ...side.rib, [z]: c } });
   // a name / number colour that melts into the body or the pattern (blue on blue stripes)
-  const clash = inkClashes({ body: side.body, pattern: side.pattern, patternColor: side.patternColor, ink: side.ink, inkOutline: side.outline ? side.inkOutline : null });
+  const clash = inkClashes(inkLook(side));
+  const previews = usePatternPreviews(true);
+  const fromJob = side.pattern === "library" ? previews?.library?.find(e => e.id === side.library?.id) : undefined;
   return (
     <div className="acard">
       <h2 className="ah2">{title}</h2>
@@ -887,14 +987,41 @@ function SideCard({ L, title, side, onChange, source, onInk }: { L: ReturnType<t
         </div>
       </div>
       <span className="flabel">{L("ลาย", "Pattern", "柄")}</span>
-      <div className="bd-seg" role="radiogroup">
-        {(["plain", "stripes", "hoops"] as Pattern[]).map(p => (
-          <button key={p} type="button" role="radio" aria-checked={side.pattern === p} onClick={() => set({ pattern: p })}>
-            {p === "plain" ? L("เรียบ", "Plain", "無地") : p === "stripes" ? L("ลายตั้ง", "Stripes", "縦縞") : L("ลายขวาง", "Hoops", "横縞")}
+      <div className="bd-patterns" role="radiogroup" aria-label={L("ลาย", "Pattern", "柄")}>
+        {BIB_PATTERNS.map(({ id, label }) => (
+          <button key={id} type="button" role="radio" aria-checked={side.pattern === id} onClick={() => set({ pattern: id })}>
+            <PatternThumb id={id} previews={previews} body={side.body} color={side.patternColor} />
+            <span>{L(label[0], label[1], label[2])}</span>
           </button>
         ))}
       </div>
-      {side.pattern !== "plain" && <SwatchPicker label={L("สีลาย", "Pattern colour", "柄の色")} value={side.patternColor} onChange={c => set({ patternColor: c })} />}
+      {side.pattern !== "plain" && side.pattern !== "library" && <SwatchPicker label={L("สีลาย", "Pattern colour", "柄の色")} value={side.patternColor} onChange={c => set({ patternColor: c })} />}
+      {!!previews?.library?.length && <>
+        <span className="flabel">{L("ลายจากงานจริงของโรงงาน", "Patterns from our real jobs", "工場の実績から柄を選ぶ")}</span>
+        <div className="bd-patterns lib" role="radiogroup" aria-label={L("ลายจากงานจริง", "Patterns from real jobs", "実績の柄")}>
+          {previews.library.map(e => (
+            <button key={e.id} type="button" role="radio" aria-checked={side.pattern === "library" && side.library?.id === e.id}
+              onClick={() => set({ pattern: "library", library: { id: e.id, colors: [...e.colors] }, body: e.body })}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={libraryPicture(e.id)} alt="" loading="lazy" />
+              <span>{L(e.label[0], e.label[1], e.label[2])}</span>
+            </button>
+          ))}
+        </div>
+      </>}
+      {side.pattern === "library" && side.library && (
+        <>
+          <p className="asub" style={{ fontSize: 12.5, margin: "0 0 6px" }}>
+            {L(`จากงาน ${fromJob?.job ?? ""}: เปลี่ยนสีลายได้ทีละสี สีพื้นตั้งเป็นสีของงานเดิมไว้ให้`, `From job ${fromJob?.job ?? ""}: change its colours one by one. The body is set to the job's own.`, `作品 ${fromJob?.job ?? ""} から：柄の色を1色ずつ変えられます。地色は元の作品の色にしてあります。`)}
+          </p>
+          <div className="bd-pickers">
+            {side.library.colors.map((c, k) => (
+              <SwatchPicker key={k} label={L(`สีลาย ${k + 1}`, `Pattern colour ${k + 1}`, `柄の色 ${k + 1}`)} value={c}
+                onChange={v => set({ library: { ...side.library!, colors: side.library!.colors.map((x, j) => (j === k ? v : x)) } })} />
+            ))}
+          </div>
+        </>
+      )}
       {clash.length > 0 && (
         <p className="ou-warn" role="status" style={{ fontSize: 13, margin: "8px 0 0" }}>
           ⚠ {clash.includes("body")
@@ -938,10 +1065,31 @@ function MmInput({ value, min, max, disabled, label, unit, onCommit }: { value: 
   );
 }
 
+/** a pattern on the M front in the side's colours, as the API draws it into the print file */
+function PatternThumb({ id, previews, body, color }: { id: BibPattern; previews: PatternPreviews | null; body: string; color: string }) {
+  const clip = `pt-${id}-${useId().replace(/:/g, "")}`;
+  const d = previews?.patterns[id];
+  return (
+    <svg viewBox={previews ? `-8 -8 ${previews.w + 16} ${previews.h + 16}` : "0 0 535 621"} aria-hidden="true">
+      {previews && <>
+        <defs><clipPath id={clip}><path d={previews.cut} /></clipPath></defs>
+        <path d={previews.cut} fill={body} stroke="rgba(0,0,0,.25)" strokeWidth={6} />
+        {d && <path d={d} fill={color} clipPath={`url(#${clip})`} />}
+      </>}
+    </svg>
+  );
+}
+
+/** what the names and numbers sit on: the body, and the pattern's colour or a real job's pattern's colours */
+const inkLook = (side: Side) => ({
+  body: side.body, pattern: side.pattern, ink: side.ink, inkOutline: side.outline ? side.inkOutline : null,
+  ...(side.pattern === "library" ? { patternColors: side.library?.colors ?? [] } : { patternColor: side.patternColor }),
+});
+
 /** a side's name and number colour, and its keyline; warns when they'd melt into the body or the pattern */
 function InkFields({ L, title, side, onChange }: { L: ReturnType<typeof tri>; title?: string; side: Side; onChange: (s: Side) => void }) {
   const set = (p: Partial<Side>) => onChange({ ...side, ...p });
-  const clash = inkClashes({ body: side.body, pattern: side.pattern, patternColor: side.patternColor, ink: side.ink, inkOutline: side.outline ? side.inkOutline : null });
+  const clash = inkClashes(inkLook(side));
   return (
     <div className="bd-ink">
       {title && <span className="bd-ink-side">{title}</span>}

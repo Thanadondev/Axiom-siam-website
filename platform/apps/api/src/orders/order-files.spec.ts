@@ -125,7 +125,7 @@ describe("ordering bibs with the zip", () => {
   it("a design made on the web still has to say its fabric and trim", () => {
     expect(CreateOrderSchema.safeParse(order()).success).toBe(false);
     expect(CreateOrderSchema.safeParse(order({ fabric: "mesh" })).success).toBe(false);
-    expect(CreateOrderSchema.safeParse(order({ fabric: "mesh", trim: "none" })).success).toBe(true);
+    expect(CreateOrderSchema.safeParse(order({ fabric: "mesh", trim: "none", colorsApproved: true })).success).toBe(true);
   });
 
   it("prices it at the bib's set price, records the file on the order, and claims the zip", async () => {
@@ -199,7 +199,7 @@ describe("ordering bibs designed on the web", () => {
     roster: [{ name: "TAICHI", number: "48", size: "M" }, { name: "SORA", number: "2", size: "M" }, { name: "SHUN", number: "1", size: "XXL" }],
     ...over,
   });
-  const webOrder = (over: Record<string, unknown> = {}) => ({ bib: bib(), shippingAddressId: ADDR, ...over }) as any;
+  const webOrder = (over: Record<string, unknown> = {}) => ({ bib: bib(), shippingAddressId: ADDR, colorsApproved: true, ...over }) as any;
   const services = async () => {
     const { BibJobService } = await import("../bibs/bib-jobs.service");
     const store = new OrderFilesService(prisma);
@@ -223,6 +223,8 @@ describe("ordering bibs designed on the web", () => {
     expect(res.breakdown).toMatchObject({ unitPrice: 245, subtotal: 245 * 3, garment: "bib_r" });
     const o = orders[0];
     expect(o.fabricSummary).toBe("R-bib (2 ด้าน) · ออกแบบบนเว็บ");
+    // the customer's approval of the colours stays on the order, with when and by whom
+    expect(o.statusHistory.create).toMatchObject({ note: expect.stringContaining("ลูกค้ายืนยันสีแล้ว"), changedBy: USER });
     expect(o.items.map((i: any) => [i.size, i.qty])).toEqual([["M", 2], ["XXL", 1]]);
     expect(o.items[0].designSnapshot).toMatchObject({ kind: "bib-design", product: "bib_r", team: "SAGINUMA FC" });
     expect(rosterRows.map(r => [r.playerName, r.number, r.size])).toEqual([["TAICHI", "48", "M"], ["SORA", "2", "M"], ["SHUN", "1", "XXL"]]);
@@ -277,7 +279,7 @@ describe("ordering the basketball singlet from the kit studio (/shop/bib)", () =
     designs.push({ id: DESIGN, userId: USER, stateJson: kitState() });
     const svc = await services();
     const res = await svc.create(USER, CreateOrderSchema.parse({
-      designId: DESIGN, fabric: "mesh", trim: "full", shippingAddressId: ADDR,
+      designId: DESIGN, fabric: "mesh", trim: "full", shippingAddressId: ADDR, colorsApproved: true,
       lines: [{ size: "M", qty: 2 }, { size: "L", qty: 1 }],
       roster: [{ playerName: "TANAKA", number: "23", size: "M" }, { playerName: "鈴木", number: "7", size: "M" }, { playerName: "SATO", number: "4", size: "L" }],
     }));
@@ -300,7 +302,7 @@ describe("ordering the basketball singlet from the kit studio (/shop/bib)", () =
     const svc = await services();
     process.env.OPEN_ALL = "1"; // football shirts open again after the bibs-only launch (orders/launch.ts)
     try {
-      await svc.create(USER, CreateOrderSchema.parse({ designId: DESIGN, fabric: "mesh", trim: "full", shippingAddressId: ADDR, lines: [{ size: "M", qty: 10 }] }));
+      await svc.create(USER, CreateOrderSchema.parse({ designId: DESIGN, fabric: "mesh", trim: "full", shippingAddressId: ADDR, colorsApproved: true, lines: [{ size: "M", qty: 10 }] }));
     } finally { delete process.env.OPEN_ALL; }
     expect(files).toHaveLength(0);
   });
@@ -309,7 +311,7 @@ describe("ordering the basketball singlet from the kit studio (/shop/bib)", () =
     designs.push({ id: DESIGN, userId: USER, stateJson: { ...kitState(), reversible: true, sideB: { colors: { body: "#ffffff", trim: "#ffc20e", stripe: "#ed1c24", number: "#ed1c24" }, pattern: "hoops" } } });
     const svc = await services();
     const res = await svc.create(USER, CreateOrderSchema.parse({
-      designId: DESIGN, fabric: "mesh", trim: "full", reversible: true, shippingAddressId: ADDR,
+      designId: DESIGN, fabric: "mesh", trim: "full", reversible: true, shippingAddressId: ADDR, colorsApproved: true,
       lines: [{ size: "M", qty: 1 }, { size: "XXL", qty: 1 }],
       roster: [{ playerName: "TANAKA", number: "23", size: "M" }, { playerName: "BIG", number: "99", size: "XXL" }],
     }));
@@ -325,7 +327,7 @@ describe("ordering the basketball singlet from the kit studio (/shop/bib)", () =
     designs.push({ id: "66666666-6666-4666-8666-666666666666", userId: USER, stateJson: kitState("striker") });
     process.env.OPEN_ALL = "1";
     try {
-      await expect(svc.create(USER, CreateOrderSchema.parse({ designId: "66666666-6666-4666-8666-666666666666", fabric: "mesh", trim: "full", shippingAddressId: ADDR, lines: [{ size: "XXL", qty: 10 }] })))
+      await expect(svc.create(USER, CreateOrderSchema.parse({ designId: "66666666-6666-4666-8666-666666666666", fabric: "mesh", trim: "full", shippingAddressId: ADDR, colorsApproved: true, lines: [{ size: "XXL", qty: 10 }] })))
         .rejects.toThrow(/XXL มีเฉพาะเอี๊ยม/);
     } finally { delete process.env.OPEN_ALL; }
   }, 30_000);
@@ -333,7 +335,7 @@ describe("ordering the basketball singlet from the kit studio (/shop/bib)", () =
   it("while it's bibs only, a football shirt can't be ordered", async () => {
     designs.push({ id: DESIGN, userId: USER, stateJson: kitState("striker") });
     const svc = await services();
-    await expect(svc.create(USER, CreateOrderSchema.parse({ designId: DESIGN, fabric: "mesh", trim: "full", shippingAddressId: ADDR, lines: [{ size: "M", qty: 10 }] })))
+    await expect(svc.create(USER, CreateOrderSchema.parse({ designId: DESIGN, fabric: "mesh", trim: "full", shippingAddressId: ADDR, colorsApproved: true, lines: [{ size: "M", qty: 10 }] })))
       .rejects.toThrow(/เฉพาะเอี๊ยม/);
   });
 });

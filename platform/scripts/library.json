@@ -1,0 +1,430 @@
+[
+ {
+  "id": "camo-forest",
+  "label": [
+   "ลายพรางป่า",
+   "Forest camo",
+   "フォレスト迷彩"
+  ],
+  "printer": "St4h",
+  "job": "HJ-049",
+  "dir": "Z:/@print/St4h/Print HJ-049(St4h)",
+  "sets": [
+   "-"
+  ],
+  "file": "001_L_1.ai",
+  "take": [
+   0
+  ],
+  "drop": []
+ },
+ {
+  "id": "camo-army",
+  "label": [
+   "ลายพรางทหาร",
+   "Army camo",
+   "アーミー迷彩"
+  ],
+  "printer": "P2",
+  "job": "HL-446",
+  "dir": "Z:/@print/P2/Print HL-446(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "file": "001_L_25_SHOTA.ai",
+  "take": [
+   0
+  ],
+  "drop": [
+   "#030404",
+   "#000000"
+  ]
+ },
+ {
+  "id": "camo-desert",
+  "label": [
+   "ลายพรางทะเลทราย",
+   "Desert camo",
+   "デザート迷彩"
+  ],
+  "printer": "Fox4h",
+  "job": "HI-122",
+  "dir": "Z:/@print/Fox4h/Print HI-122(Fox4h)",
+  "sets": [
+   "-"
+  ],
+  "file": "001_M_30_SORATADA.ai",
+  "take": [
+   1
+  ],
+  "drop": [
+   "#231f20"
+  ],
+  "body": "#231f20"
+ },
+ {
+  "id": "giraffe",
+  "label": [
+   "ลายหนังยีราฟ",
+   "Giraffe",
+   "キリン柄"
+  ],
+  "printer": "Fox2h",
+  "job": "HL-077",
+  "dir": "Z:/@print/Fox2h/Print HL-077(Fox2h)",
+  "sets": [
+   "-"
+  ],
+  "file": "001_M_37_SHUNSEI.ai",
+  "take": [
+   1
+  ],
+  "drop": [
+   "#dba628"
+  ]
+ },
+ {
+  "id": "triangles",
+  "label": [
+   "ลายสามเหลี่ยม",
+   "Triangles",
+   "トライアングル"
+  ],
+  "printer": "St4h",
+  "job": "HK-496",
+  "dir": "Z:/@print/St4h/Print HK-496(St4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "file": "001_L_6.ai",
+  "take": [
+   1
+  ],
+  "drop": []
+ },
+ {
+  "id": "swirl",
+  "label": [
+   "ลายก้นหอย",
+   "Swirls",
+   "スワール"
+  ],
+  "printer": "Fox4h",
+  "job": "HH-433",
+  "dir": "Z:/@print/Fox4h/Print HH-433(Fox4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "file": "001_S_31.ai",
+  "take": {
+   "front": [
+    0
+   ],
+   "back": [
+    1
+   ]
+  },
+  "drop": []
+ },
+ {
+  "id": "slash",
+  "label": [
+   "ลายเส้นเฉียง",
+   "Slash stripes",
+   "スラッシュ"
+  ],
+  "printer": "St4h",
+  "job": "HL-411",
+  "dir": "Z:/@print/St4h/Print HL-411(St4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "file": "001_L_1.ai",
+  "take": [
+   1
+  ],
+  "drop": []
+ },
+ {
+  "id": "lines",
+  "label": [
+   "ลายเส้นกราฟิก",
+   "Graphic lines",
+   "グラフィックライン"
+  ],
+  "printer": "P2",
+  "job": "HL-068",
+  "dir": "Z:/@print/P2/Print HL-068(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "file": "001_M_14.ai",
+  "take": [
+   1
+  ],
+  "drop": []
+ },
+ {
+  "id": "paisley",
+  "label": [
+   "ลายเพสลีย์",
+   "Paisley",
+   "ペイズリー"
+  ],
+  "printer": "St4h",
+  "job": "HI-540",
+  "dir": "Z:/@print/St4h/Print HI-540(ST4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "file": "L_04.ai",
+  "take": [
+   1
+  ],
+  "drop": []
+ },
+ {
+  "id": "hexagons",
+  "label": [
+   "ลายหกเหลี่ยม",
+   "Hexagons",
+   "ヘキサゴン"
+  ],
+  "printer": "St4h",
+  "job": "HI-503",
+  "dir": "Z:/@print/St4h/Print HI-503(St4h)",
+  "sets": [
+   "-"
+  ],
+  "file": "001_M_1.ai",
+  "take": [
+   1
+  ],
+  "drop": []
+ },
+ {
+  "id": "marble",
+  "label": [
+   "ลายหินอ่อน",
+   "Marble swirl",
+   "マーブル"
+  ],
+  "printer": "St4h",
+  "job": "HI-488",
+  "dir": "Z:/@print/St4h/Print HI-488(ST4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "file": "M_10.ai",
+  "take": [
+   1
+  ],
+  "drop": []
+ },
+ {
+  "id": "lowpoly",
+  "label": [
+   "ลายโพลีกอน",
+   "Low poly",
+   "ローポリ"
+  ],
+  "printer": "St4h",
+  "job": "HI-432",
+  "dir": "Z:/@print/St4h/Print HI-432(ST4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "file": "001_L_2.ai",
+  "take": [
+   1
+  ],
+  "drop": [
+   "#ffffff",
+   "#0e130b"
+  ],
+  "side": "B",
+  "slots": 6,
+  "body": "#2d643a"
+ },
+ {
+  "id": "honeycomb",
+  "label": [
+   "ลายรังผึ้ง",
+   "Honeycomb",
+   "ハニカム"
+  ],
+  "printer": "Fox4h",
+  "job": "HH-112",
+  "dir": "Z:/@print/Fox4h/Print HH-112(Fox4h)",
+  "sets": [
+   "-"
+  ],
+  "file": "L_322.ai",
+  "take": [
+   0
+  ],
+  "drop": [
+   "#231f20"
+  ]
+ },
+ {
+  "id": "sawtooth",
+  "label": [
+   "ลายฟันเลื่อย",
+   "Sawtooth",
+   "ギザギザ"
+  ],
+  "printer": "St4h",
+  "job": "HJ-412",
+  "dir": "Z:/@print/St4h/Print HJ-412(ST4h)",
+  "sets": [
+   "-"
+  ],
+  "file": "M_11.ai",
+  "take": [
+   0
+  ],
+  "drop": []
+ },
+ {
+  "id": "crisscross",
+  "label": [
+   "ลายแท่งไขว้",
+   "Criss-cross",
+   "クロススティック"
+  ],
+  "printer": "Fox4h",
+  "job": "HF-402",
+  "dir": "Z:/@print/Fox4h/Print HF-402(Fox4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "file": "001_L_1.ai",
+  "take": [
+   1
+  ],
+  "drop": []
+ },
+ {
+  "id": "stars",
+  "label": [
+   "ลายดาว",
+   "Stars",
+   "スター"
+  ],
+  "printer": "Fox4h",
+  "job": "HG-154",
+  "dir": "Z:/@print/Fox4h/Print HG-154(Fox4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "file": "001_M_1.ai",
+  "take": [
+   1
+  ],
+  "drop": []
+ },
+ {
+  "id": "tiger",
+  "label": [
+   "ลายเสือ",
+   "Tiger stripes",
+   "タイガー柄"
+  ],
+  "printer": "Fox4h",
+  "job": "HG-154",
+  "dir": "Z:/@print/Fox4h/Print HG-154(Fox4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "file": "001_M_1.ai",
+  "take": [
+   1
+  ],
+  "drop": [],
+  "side": "B",
+  "invert": [
+   "front",
+   "back"
+  ],
+  "keep": [
+   "#231f20"
+  ],
+  "body": "#fff200"
+ },
+ {
+  "id": "tiles",
+  "label": [
+   "ลายกระเบื้อง",
+   "Tiles",
+   "タイル"
+  ],
+  "printer": "P2",
+  "job": "HJ-438",
+  "dir": "Z:/@print/P2/Print HJ-438(P2pp)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "file": "M_14.ai",
+  "take": [
+   0
+  ],
+  "drop": [],
+  "keep": [
+   "#0063b0",
+   "#004e9a"
+  ]
+ },
+ {
+  "id": "brush",
+  "label": [
+   "ลายแปรง",
+   "Brush strokes",
+   "ブラシ"
+  ],
+  "printer": "P2",
+  "job": "HI-536",
+  "dir": "Z:/@print/P2/Print HI-536(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "file": "L_18.ai",
+  "take": [
+   0
+  ],
+  "drop": [],
+  "keep": [
+   "#050505"
+  ]
+ },
+ {
+  "id": "diamonds",
+  "label": [
+   "ลายเส้นข้าวหลามตัด",
+   "Line diamonds",
+   "ラインダイヤ"
+  ],
+  "printer": "P2",
+  "job": "HJ-054",
+  "dir": "Z:/@print/P2/Print HJ-054(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "file": "L_66.ai",
+  "take": [
+   1
+  ],
+  "drop": [],
+  "slots": 4
+ }
+]

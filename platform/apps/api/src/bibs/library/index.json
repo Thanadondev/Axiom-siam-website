@@ -1,0 +1,315 @@
+[
+ {
+  "id": "camo-forest",
+  "label": [
+   "ลายพรางป่า",
+   "Forest camo",
+   "フォレスト迷彩"
+  ],
+  "printer": "St4h",
+  "job": "HJ-049",
+  "body": "#067b37",
+  "colors": [
+   "#73a533",
+   "#015c31",
+   "#2c973e"
+  ]
+ },
+ {
+  "id": "camo-army",
+  "label": [
+   "ลายพรางทหาร",
+   "Army camo",
+   "アーミー迷彩"
+  ],
+  "printer": "P2",
+  "job": "HL-446",
+  "body": "#ffffff",
+  "colors": [
+   "#6e774d",
+   "#444443",
+   "#9d8b66",
+   "#d1c7ab"
+  ]
+ },
+ {
+  "id": "camo-desert",
+  "label": [
+   "ลายพรางทะเลทราย",
+   "Desert camo",
+   "デザート迷彩"
+  ],
+  "printer": "Fox4h",
+  "job": "HI-122",
+  "body": "#231f20",
+  "colors": [
+   "#ede4d0",
+   "#dcd1bf",
+   "#f7f5e0"
+  ]
+ },
+ {
+  "id": "giraffe",
+  "label": [
+   "ลายหนังยีราฟ",
+   "Giraffe",
+   "キリン柄"
+  ],
+  "printer": "Fox2h",
+  "job": "HL-077",
+  "body": "#005593",
+  "colors": [
+   "#003d7b"
+  ]
+ },
+ {
+  "id": "triangles",
+  "label": [
+   "ลายสามเหลี่ยม",
+   "Triangles",
+   "トライアングル"
+  ],
+  "printer": "St4h",
+  "job": "HK-496",
+  "body": "#ffffff",
+  "colors": [
+   "#e6e7ed",
+   "#ffffff",
+   "#d6d9e1",
+   "#dfe1e9",
+   "#cbcfd9",
+   "#f3ad35",
+   "#f1d378"
+  ]
+ },
+ {
+  "id": "swirl",
+  "label": [
+   "ลายก้นหอย",
+   "Swirls",
+   "スワール"
+  ],
+  "printer": "Fox4h",
+  "job": "HH-433",
+  "body": "#e43e7b",
+  "colors": [
+   "#fbfbfb",
+   "#ffffff"
+  ]
+ },
+ {
+  "id": "slash",
+  "label": [
+   "ลายเส้นเฉียง",
+   "Slash stripes",
+   "スラッシュ"
+  ],
+  "printer": "St4h",
+  "job": "HL-411",
+  "body": "#ec008c",
+  "colors": [
+   "#f172ac",
+   "#ef5ba1",
+   "#ec008c",
+   "#f5a4c7",
+   "#f287b6"
+  ]
+ },
+ {
+  "id": "lines",
+  "label": [
+   "ลายเส้นกราฟิก",
+   "Graphic lines",
+   "グラフィックライン"
+  ],
+  "printer": "P2",
+  "job": "HL-068",
+  "body": "#ffffff",
+  "colors": [
+   "#e6e7e8"
+  ]
+ },
+ {
+  "id": "paisley",
+  "label": [
+   "ลายเพสลีย์",
+   "Paisley",
+   "ペイズリー"
+  ],
+  "printer": "St4h",
+  "job": "HI-540",
+  "body": "#4e3323",
+  "colors": [
+   "#311705"
+  ]
+ },
+ {
+  "id": "hexagons",
+  "label": [
+   "ลายหกเหลี่ยม",
+   "Hexagons",
+   "ヘキサゴン"
+  ],
+  "printer": "St4h",
+  "job": "HI-503",
+  "body": "#b5292f",
+  "colors": [
+   "#d42c2c"
+  ]
+ },
+ {
+  "id": "marble",
+  "label": [
+   "ลายหินอ่อน",
+   "Marble swirl",
+   "マーブル"
+  ],
+  "printer": "St4h",
+  "job": "HI-488",
+  "body": "#ffffff",
+  "colors": [
+   "#87a33f",
+   "#d4e055"
+  ]
+ },
+ {
+  "id": "lowpoly",
+  "label": [
+   "ลายโพลีกอน",
+   "Low poly",
+   "ローポリ"
+  ],
+  "printer": "St4h",
+  "job": "HI-432",
+  "body": "#2d643a",
+  "colors": [
+   "#429448",
+   "#6db145",
+   "#30693c",
+   "#204f2f",
+   "#8fc443",
+   "#143a22"
+  ]
+ },
+ {
+  "id": "honeycomb",
+  "label": [
+   "ลายรังผึ้ง",
+   "Honeycomb",
+   "ハニカム"
+  ],
+  "printer": "Fox4h",
+  "job": "HH-112",
+  "body": "#ffffff",
+  "colors": [
+   "#ffffff",
+   "#eed588",
+   "#e7bf41",
+   "#e9c869",
+   "#f2f2f3"
+  ]
+ },
+ {
+  "id": "sawtooth",
+  "label": [
+   "ลายฟันเลื่อย",
+   "Sawtooth",
+   "ギザギザ"
+  ],
+  "printer": "St4h",
+  "job": "HJ-412",
+  "body": "#4197d2",
+  "colors": [
+   "#489ad3",
+   "#a1cbe7"
+  ]
+ },
+ {
+  "id": "crisscross",
+  "label": [
+   "ลายแท่งไขว้",
+   "Criss-cross",
+   "クロススティック"
+  ],
+  "printer": "Fox4h",
+  "job": "HF-402",
+  "body": "#ec008c",
+  "colors": [
+   "#ee4d9b"
+  ]
+ },
+ {
+  "id": "stars",
+  "label": [
+   "ลายดาว",
+   "Stars",
+   "スター"
+  ],
+  "printer": "Fox4h",
+  "job": "HG-154",
+  "body": "#0066ac",
+  "colors": [
+   "#89badb"
+  ]
+ },
+ {
+  "id": "tiger",
+  "label": [
+   "ลายเสือ",
+   "Tiger stripes",
+   "タイガー柄"
+  ],
+  "printer": "Fox4h",
+  "job": "HG-154",
+  "body": "#fff200",
+  "colors": [
+   "#231f20"
+  ]
+ },
+ {
+  "id": "tiles",
+  "label": [
+   "ลายกระเบื้อง",
+   "Tiles",
+   "タイル"
+  ],
+  "printer": "P2",
+  "job": "HJ-438",
+  "body": "#ffffff",
+  "colors": [
+   "#0063b0",
+   "#004e9a"
+  ]
+ },
+ {
+  "id": "brush",
+  "label": [
+   "ลายแปรง",
+   "Brush strokes",
+   "ブラシ"
+  ],
+  "printer": "P2",
+  "job": "HI-536",
+  "body": "#00a650",
+  "colors": [
+   "#050505"
+  ]
+ },
+ {
+  "id": "diamonds",
+  "label": [
+   "ลายเส้นข้าวหลามตัด",
+   "Line diamonds",
+   "ラインダイヤ"
+  ],
+  "printer": "P2",
+  "job": "HJ-054",
+  "body": "#ffffff",
+  "colors": [
+   "#c73d68",
+   "#3d315e",
+   "#4a2f88",
+   "#9e3156"
+  ]
+ }
+]

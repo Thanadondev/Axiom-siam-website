@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import AppShell from "../../../components/AppShell";
 import { useAuth } from "../../../lib/auth-context";
 import VerifyEmailNotice from "../../../components/VerifyEmailNotice";
+import ColorApproval from "../../../components/ColorApproval";
 import { apiFetch } from "../../../lib/api";
 import { parseOrderDraft, qtyFromRoster, linesFromQty, DRAFT_KEY, type RosterRow } from "../../../lib/order-draft";
 
@@ -50,6 +51,9 @@ function Checkout() {
   const [table, setTable] = useState<Table | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  // ordering pops up "the colours can't change once ordered": the order goes only from its confirm button
+  const [approving, setApproving] = useState(false);
+  const closeApproval = useCallback(() => setApproving(false), []);
 
   const totalQty = useMemo(() => SIZES.reduce((s, z) => s + (qty[z] || 0), 0), [qty]);
 
@@ -130,11 +134,14 @@ function Checkout() {
   }, [roster]);
   const rosterOver = SIZES.some(z => (rosterBySize[z] || 0) > (qty[z] || 0));
 
-  async function submit() {
+  /** `approved`: from the colour approval's confirm button; otherwise it pops up first */
+  async function submit(approved = false) {
     setErr("");
     if (totalQty === 0) { setErr("กรุณาระบุจำนวนอย่างน้อย 1 ไซส์"); return; }
     if (!addrId) { setErr("กรุณาเลือกที่อยู่จัดส่ง"); return; }
     if (rosterOver) { setErr("จำนวนรายชื่อนักกีฬาเกินจำนวนเสื้อของไซส์นั้น"); return; }
+    if (!approved) { setApproving(true); return; }
+    setApproving(false);
     setBusy(true);
     try {
       const res = await apiFetch<{ id: string; orderNo: string }>("/orders", {
@@ -148,6 +155,7 @@ function Checkout() {
           roster: roster.filter(r => r.playerName || r.number).map(r => ({ ...r, qty: 1 })),
           shippingAddressId: addrId,
           note,
+          colorsApproved: true,
         }),
       });
       router.push(`/orders/${res.id}`);
@@ -308,9 +316,10 @@ function Checkout() {
               </p>
             </>
           )}
+          <ColorApproval open={approving} onBack={closeApproval} onConfirm={() => submit(true)} />
           {err && <p style={{ color: "var(--err, #dc2626)", fontSize: 13, marginTop: 12 }}>⚠ {err}</p>}
           <VerifyEmailNotice />
-          <button className="abtn solid block" style={{ marginTop: 16 }} disabled={busy || !bd || !addrId || rosterOver || !user.isVerified} onClick={submit}>
+          <button className="abtn solid block" style={{ marginTop: 16 }} disabled={busy || !bd || !addrId || rosterOver || !user.isVerified} onClick={() => submit()}>
             {busy ? "กำลังสร้างออเดอร์…" : "ยืนยันสั่งผลิต"}
           </button>
           <p className="dim" style={{ marginTop: 10 }}>กดยืนยันแล้วออเดอร์จะถูกสร้างในสถานะ "รอชำระเงิน" ยังยกเลิกได้ก่อนชำระ</p>

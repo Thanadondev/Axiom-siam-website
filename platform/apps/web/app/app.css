@@ -432,3 +432,38 @@ a.noteitem:hover{background:var(--soft)}
 .cc-photo { width: 44px; height: 44px; object-fit: cover; border-radius: 5px; border: 1px solid rgba(0,0,0,.14); }
 .cc-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 30px; font-size: 13.5px; font-family: ui-monospace, monospace; }
 .cc-chip { width: 26px; height: 26px; border-radius: 6px; border: 1px solid rgba(0,0,0,.15); }
+/* the window that pops up on ordering: the colours can't change once ordered (components/ColorApproval.tsx) */
+.ca-box { width: min(460px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 20px 18px; border-radius: 18px; background: var(--surface, #fff); border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(0,0,0,.4); text-align: center; }
+.ca-icon { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font: 800 26px/1 system-ui, sans-serif; color: #fff; background: var(--err, #dc2626); }
+.ca-warn { margin: 2px 0 0; font-size: 16px; font-weight: 700; color: var(--err, #dc2626); }
+.ca-body { margin: 0; font-size: 13.5px; }
+.ca-colors { width: 100%; display: grid; gap: 10px; margin-top: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; text-align: left; }
+.ca-side b { display: block; font-size: 12.5px; margin-bottom: 4px; }
+.ca-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; line-height: 1.7; }
+.ca-row i { width: 18px; height: 18px; flex: none; border-radius: 4px; border: 1px solid rgba(0,0,0,.18); }
+.ca-row span { flex: 1; }
+.ca-row code { font-size: 11.5px; color: var(--muted); }
+.ca-hint { margin: 2px 0 0; font-size: 12px; }
+.ca-actions { width: 100%; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+.ca-actions .abtn { flex: 1 1 160px; }
+/* the work gallery (app/works): the jobs beside the 3D bib */
+.sc-wrap { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; margin-top: 12px; }
+.sc-list { display: flex; flex-direction: column; gap: 6px; max-height: 640px; overflow-y: auto; padding-right: 4px; }
+.sc-list button { display: flex; align-items: center; gap: 10px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: none; color: inherit; cursor: pointer; text-align: left; font: inherit; font-size: 13px; }
+.sc-list button[aria-selected="true"] { border-color: var(--brand, #2563eb); background: color-mix(in srgb, var(--brand, #2563eb) 8%, transparent); }
+.sc-list img { width: 44px; height: 51px; object-fit: cover; border-radius: 6px; flex: none; }
+.sc-list small { color: var(--muted); }
+.sc-stage { min-height: 640px; }
+@media (max-width: 760px) { .sc-wrap { grid-template-columns: 1fr; } .sc-list { flex-direction: row; overflow-x: auto; max-height: none; } .sc-list button { flex: none; } .sc-stage { min-height: 480px; } }
+.sc-use { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+.sc-use .asub { flex: 1 1 280px; margin: 0; font-size: 13px; }
+/* the bib designer opened from a job on /works */
+.bd-from { display: flex; align-items: center; gap: 12px; }
+.bd-from img { width: 44px; height: 51px; object-fit: cover; border-radius: 6px; flex: none; }
+.bd-from p { margin: 0; font-size: 13.5px; }
+/* the bib designer's patterns: each on a small front piece, in the side's colours */
+.bd-patterns { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; margin: 6px 0 10px; }
+.bd-patterns button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 1.5px solid var(--border); border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; line-height: 1.2; text-align: center; }
+.bd-patterns button[aria-checked="true"] { border-color: var(--brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 25%, transparent); }
+.bd-patterns svg { width: 48px; height: 56px; }
+.bd-patterns.lib img { width: 48px; height: 56px; object-fit: contain; }
