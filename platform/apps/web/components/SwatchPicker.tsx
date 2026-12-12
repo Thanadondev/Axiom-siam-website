@@ -66,6 +66,19 @@ function loadChart(src: string): Promise<Swatch[]> {
 }
 
 /** loads the chart once and hands back the swatches: /designer/palette.js (the DTP chart), or `src` / the PaletteSource */
+/** a chart's swatches, once (the DTP chart when a printer's chart won't load), for code that needs them before a picker shows */
+export function loadPalette(src: string): Promise<Swatch[]> {
+  if (src !== DTP_PALETTE) return loadChart(src).catch(() => loadPalette(DTP_PALETTE));
+  if (window.AXIOM_PALETTE) return Promise.resolve(window.AXIOM_PALETTE);
+  return new Promise(res => {
+    const done = () => res(window.AXIOM_PALETTE ?? []);
+    let s = document.getElementById("axiom-palette") as HTMLScriptElement | null;
+    if (!s) { s = document.createElement("script"); s.id = "axiom-palette"; s.src = DTP_PALETTE; document.head.appendChild(s); }
+    s.addEventListener("load", done);
+    s.addEventListener("error", done);
+  });
+}
+
 export function usePalette(src?: string): Swatch[] {
   const ctx = useContext(PaletteSource);
   const from = src ?? ctx;

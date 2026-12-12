@@ -16,7 +16,7 @@ armpit, below it to M's hem, across to M's width.
 """
 import json, os, re, sys
 import fitz
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE = json.load(open(os.path.join(ROOT, "apps/api/src/bibs/cb-005.json"), encoding="utf-8"))
@@ -100,13 +100,84 @@ def onto_m(im, size, part):
     return o
 
 
+def outline(cut, k):
+    """the cut line (absolute M/L/C/Z, mm) as points in pixels, k pixels a mm"""
+    pts, cur = [], (0.0, 0.0)
+    for cmd, args in re.findall(r"([MLCZ])([^MLCZ]*)", cut):
+        v = [float(x) for x in re.findall(r"-?[\d.]+", args)]
+        if cmd in "ML":
+            for i in range(0, len(v), 2):
+                cur = (v[i], v[i + 1]); pts.append(cur)
+        elif cmd == "C":
+            for i in range(0, len(v), 6):
+                (x1, y1, x2, y2, x3, y3), (x0, y0) = v[i:i + 6], cur
+                for n in range(1, 9):
+                    t = n / 8; u = 1 - t
+                    pts.append((u**3*x0 + 3*u*u*t*x1 + 3*u*t*t*x2 + t**3*x3, u**3*y0 + 3*u*u*t*y1 + 3*u*t*t*y2 + t**3*y3))
+                cur = (x3, y3)
+    return [(x * k, y * k) for x, y in pts]
+
+
+def inside(part, size):
+    """the piece's own cloth (an M piece of `size` pixels), 4 mm in from the cut"""
+    m = TEMPLATE["sizes"]["M"]["A"][part]
+    mask = Image.new("L", size, 0)
+    ImageDraw.Draw(mask).polygon(outline(m["cut"], PX), fill=255)
+    return mask.filter(ImageFilter.MinFilter(2 * round(4 * PX) + 1))
+
+
+def hexof(c):
+    return "#%02x%02x%02x" % tuple(c[:3])
+
+
+def far(a, b, d=70):
+    return sum((x - y) ** 2 for x, y in zip(a[:3], b[:3])) > d * d
+
+
+def colours(front, back):
+    """a side's main colours: its body (the most cloth), and the big back number's ink and keyline:
+    the commonest colours in the number's box that are rare in the cloth beside it (so a camo's
+    or a stripe's other shades aren't taken for the number). Roughly: a starting point for the bib
+    designer, whose palette snapping then takes over."""
+    def hist(q, mask):
+        seen = {}
+        for i, on in zip(q.get_flattened_data(), mask.get_flattened_data()):
+            if on:
+                seen[i] = seen.get(i, 0) + 1
+        return seen
+    qf = front.quantize(colors=10, method=Image.Quantize.MEDIANCUT)
+    f = hist(qf, inside("front", front.size))
+    pf = qf.getpalette()
+    body = tuple(pf[3 * max(f, key=f.get):][:3])
+    w, h = back.size
+    cloth = inside("back", back.size)
+    box = Image.new("L", back.size, 0)
+    ImageDraw.Draw(box).rectangle((w * 0.25, h * 0.2, w * 0.75, h * 0.7), fill=255)
+    side = Image.new("L", back.size, 0)
+    ImageDraw.Draw(side).rectangle((0, h * 0.3, w * 0.17, h), fill=255)
+    ImageDraw.Draw(side).rectangle((w * 0.83, h * 0.3, w, h), fill=255)
+    side = Image.composite(side, Image.new("L", back.size, 0), cloth)
+    qb = back.quantize(colors=12, method=Image.Quantize.MEDIANCUT)
+    pb = qb.getpalette()
+    inb, bes = hist(qb, box), hist(qb, side)
+    nb, ns = max(1, sum(inb.values())), max(1, sum(bes.values()))
+    rgb = lambda i: tuple(pb[3 * i:3 * i + 3])
+    # what the number is made of: common in its box, rare beside it, not the body
+    cand = sorted((c / nb, i) for i, c in inb.items() if bes.get(i, 0) / ns < 0.04 and far(rgb(i), body))
+    cand = [(share, i) for share, i in reversed(cand) if share >= 0.03]
+    ink = rgb(cand[0][1]) if cand else ((0, 0, 0) if sum(body) > 380 else (255, 255, 255))
+    rest = [(share, i) for share, i in cand[1:] if far(rgb(i), ink)]
+    keyline = rgb(rest[0][1]) if rest and rest[0][0] >= 0.3 * cand[0][0] else None
+    return {"body": hexof(body), "ink": hexof(ink), **({"keyline": hexof(keyline)} if keyline else {})}
+
+
 def edges(front):
     """the print's own colour just inside the neck, the armhole and the hem of an M front: the 3D bib's
     bands (neck, armholes, hem) take them, as the printed fabric runs up to the cut edge"""
     m = TEMPLATE["sizes"]["M"]["A"]["front"]
     def at(x_mm, y_mm):
         x, y, r = round(x_mm * PX), round(y_mm * PX), round(3 * PX)
-        px = sorted(front.crop((x - r, y - r, x + r, y + r)).getdata(), key=sum)
+        px = sorted(front.crop((x - r, y - r, x + r, y + r)).get_flattened_data(), key=sum)
         c = px[len(px) // 2]
         return "#%02x%02x%02x" % c[:3]
     return {"neck": at(m["w"] / 2, m["neckDepth"] + 6), "arm": at(25, armpit(m) + 4), "hem": at(m["w"] / 2, m["h"] - 6)}
@@ -127,12 +198,13 @@ if __name__ == "__main__":
             continue
         d = f"{out}/{job['printer'].lower()}-{job['job'].lower()}"
         os.makedirs(d, exist_ok=True)
-        ribs = {}
+        ribs, on_m = {}, {}
         for (side, part), im in pcs.items():
-            m = onto_m(im, size, part)
+            on_m[side, part] = m = onto_m(im, size, part)
             m.save(f"{d}/{side}-{part}.jpg", quality=88)
             if part == "front":
                 ribs[side] = edges(m)
-        manifest.append({"printer": job["printer"], "job": job["job"], "size": size, "dir": os.path.basename(d), "ribs": ribs})
+        look = {x: colours(on_m[x, "front"], on_m[x, "back"]) for x in ("A", "B")}
+        manifest.append({"printer": job["printer"], "job": job["job"], "size": size, "dir": os.path.basename(d), "ribs": ribs, "colors": look})
         print(job["printer"], job["job"], "size", size, "ok")
     json.dump(manifest, open(f"{out}/index.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)

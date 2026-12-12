@@ -455,3 +455,15 @@ a.noteitem:hover{background:var(--soft)}
 .sc-list small { color: var(--muted); }
 .sc-stage { min-height: 640px; }
 @media (max-width: 760px) { .sc-wrap { grid-template-columns: 1fr; } .sc-list { flex-direction: row; overflow-x: auto; max-height: none; } .sc-list button { flex: none; } .sc-stage { min-height: 480px; } }
+.sc-use { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+.sc-use .asub { flex: 1 1 280px; margin: 0; font-size: 13px; }
+/* the bib designer opened from a job on /works */
+.bd-from { display: flex; align-items: center; gap: 12px; }
+.bd-from img { width: 44px; height: 51px; object-fit: cover; border-radius: 6px; flex: none; }
+.bd-from p { margin: 0; font-size: 13.5px; }
+/* the bib designer's patterns: each on a small front piece, in the side's colours */
+.bd-patterns { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; margin: 6px 0 10px; }
+.bd-patterns button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 1.5px solid var(--border); border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; line-height: 1.2; text-align: center; }
+.bd-patterns button[aria-checked="true"] { border-color: var(--brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 25%, transparent); }
+.bd-patterns svg { width: 48px; height: 56px; }
+.bd-patterns.lib img { width: 48px; height: 56px; object-fit: contain; }
