@@ -29,7 +29,7 @@ const OPEN = [
   "/shop/bib", "/shop/rim", // /shop/rim is the old address of /shop/bib
   "/checkout", "/orders", "/account",
   "/login", "/register", "/verify", "/forgot-password", "/reset-password", "/auth",
-  "/terms", "/tracking", "/process", "/patterns",
+  "/terms", "/tracking", "/process", "/patterns", "/works",
   "/admin",
   "/coming-soon",
 ];
