@@ -62,7 +62,7 @@ export default function StoreHeader({
               ))}
             </div>
           )}
-          {cta && <Link href="/shop" className="ax-btn solid">{L("เริ่มออกแบบ", "Start designing", "デザインを始める")}</Link>}
+          {cta && <Link href="/order/bib" className="ax-btn solid">{L("เริ่มออกแบบ", "Start designing", "デザインを始める")}</Link>}
         </div>
       </div>
     </header>

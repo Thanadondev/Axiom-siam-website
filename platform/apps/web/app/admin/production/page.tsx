@@ -265,7 +265,7 @@ function Frame({ children }: { children: React.ReactNode }) {
         <div className="ax-sbar-right">
           <Link href="/admin">หน้าผู้ดูแลระบบ</Link>
           <span className="sep" aria-hidden="true" />
-          <Link href="/shop">หน้าร้าน</Link>
+          <Link href="/">หน้าร้าน</Link>
         </div>
       </header>
       {children}

@@ -4,8 +4,7 @@
  * and links to it carry a "Coming soon" tag.
  *
  * Open for bibs: designing bibs on the web (/order/bib), ordering with the
- * team's own zip (/order/upload), the bib kit in the 3D studio (/shop/bib) and
- * the advanced designer (/design) — it draws on the bib's pattern, and its
+ * team's own zip (/order/upload) and the advanced designer (/design) — it draws on the bib's pattern, and its
  * orders carry their own print data (bibs/designer-print.ts in the API) —
  * plus everything around an order: sign-in, account, checkout, payment,
  * invoices, tracking and the admin side, and the free sewing patterns (/patterns).
@@ -14,8 +13,15 @@
  */
 export const OPEN_ALL = process.env.NEXT_PUBLIC_OPEN_ALL === "1";
 
-/** the kit the 3D studio opens on while it is bibs only (/shop → /shop/bib) */
+/** the kit the rack of kits opens on while it is bibs only */
 export const LAUNCH_KIT = "bib";
+
+/**
+ * Where bibs are designed. While it is bibs only, the rack of kits and the old bib studio
+ * send their visitors here (middleware.ts): it has the 3D, the printer and its colour chart.
+ */
+export const BIB_DESIGNER = "/order/bib";
+export const TO_BIB_DESIGNER = new Set(["/shop", "/shop/bib", "/shop/rim"]);
 
 /** pages that are open, with everything under them */
 const OPEN = [

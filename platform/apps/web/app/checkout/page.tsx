@@ -209,8 +209,8 @@ function Checkout() {
       <Shell>
         <div className="ax-ck-empty">
           <h1 className="ax-display">ยังไม่ได้เลือกเสื้อ</h1>
-          <p className="ax-psub">เลือกทรงและออกแบบที่ราวเสื้อก่อน แล้วกดสั่งผลิตจากหน้าแบบ</p>
-          <Link className="ax-btn solid sq" href="/shop">ไปที่ราวเสื้อ</Link>
+          <p className="ax-psub">ออกแบบเอี๊ยมก่อน แล้วกดสั่งผลิตจากหน้าออกแบบ</p>
+          <Link className="ax-btn solid sq" href="/order/bib">ไปออกแบบเอี๊ยม</Link>
         </div>
       </Shell>
     );
@@ -388,7 +388,7 @@ function Shell({ children, back }: { children: React.ReactNode; back?: string })
   return (
     <div className="ax ax-studio">
       <header className="ax-sbar">
-        <Link href="/shop" className="ax-sbrand" aria-label="กลับไปที่ราวเสื้อ">
+        <Link href="/" className="ax-sbrand" aria-label="กลับไปหน้าแรก">
           <span>A</span><span>AXIOM / CHECKOUT</span>
         </Link>
         <div className="ax-sbar-right">
