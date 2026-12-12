@@ -1,0 +1,167 @@
+[
+ {
+  "id": "camo-forest",
+  "label": [
+   "ลายพรางป่า",
+   "Forest camo",
+   "フォレスト迷彩"
+  ],
+  "printer": "St4h",
+  "job": "HJ-049",
+  "dir": "Z:/@print/St4h/Print HJ-049(St4h)",
+  "sets": [
+   "-"
+  ],
+  "file": "001_L_1.ai",
+  "take": [
+   0
+  ],
+  "drop": []
+ },
+ {
+  "id": "camo-army",
+  "label": [
+   "ลายพรางทหาร",
+   "Army camo",
+   "アーミー迷彩"
+  ],
+  "printer": "P2",
+  "job": "HL-446",
+  "dir": "Z:/@print/P2/Print HL-446(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "file": "001_L_25_SHOTA.ai",
+  "take": [
+   0
+  ],
+  "drop": [
+   "#030404",
+   "#000000"
+  ]
+ },
+ {
+  "id": "camo-yoke",
+  "label": [
+   "บ่าลายพราง",
+   "Camo yoke",
+   "迷彩ヨーク"
+  ],
+  "printer": "Fox4h",
+  "job": "HI-122",
+  "dir": "Z:/@print/Fox4h/Print HI-122(Fox4h)",
+  "sets": [
+   "-"
+  ],
+  "file": "001_M_30_SORATADA.ai",
+  "take": [
+   1
+  ],
+  "drop": []
+ },
+ {
+  "id": "giraffe",
+  "label": [
+   "ลายหนังยีราฟ",
+   "Giraffe",
+   "キリン柄"
+  ],
+  "printer": "Fox2h",
+  "job": "HL-077",
+  "dir": "Z:/@print/Fox2h/Print HL-077(Fox2h)",
+  "sets": [
+   "-"
+  ],
+  "file": "001_M_37_SHUNSEI.ai",
+  "take": [
+   1
+  ],
+  "drop": [
+   "#dba628"
+  ]
+ },
+ {
+  "id": "triangles",
+  "label": [
+   "ลายสามเหลี่ยม",
+   "Triangles",
+   "トライアングル"
+  ],
+  "printer": "St4h",
+  "job": "HK-496",
+  "dir": "Z:/@print/St4h/Print HK-496(St4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "file": "001_L_6.ai",
+  "take": [
+   1
+  ],
+  "drop": []
+ },
+ {
+  "id": "swirl",
+  "label": [
+   "ลายก้นหอย",
+   "Swirls",
+   "スワール"
+  ],
+  "printer": "Fox4h",
+  "job": "HH-433",
+  "dir": "Z:/@print/Fox4h/Print HH-433(Fox4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "file": "001_S_31.ai",
+  "take": {
+   "front": [
+    0
+   ],
+   "back": [
+    1
+   ]
+  },
+  "drop": []
+ },
+ {
+  "id": "slash",
+  "label": [
+   "ลายเส้นเฉียง",
+   "Slash stripes",
+   "スラッシュ"
+  ],
+  "printer": "St4h",
+  "job": "HL-411",
+  "dir": "Z:/@print/St4h/Print HL-411(St4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "file": "001_L_1.ai",
+  "take": [
+   1
+  ],
+  "drop": []
+ },
+ {
+  "id": "lines",
+  "label": [
+   "ลายเส้นกราฟิก",
+   "Graphic lines",
+   "グラフィックライン"
+  ],
+  "printer": "P2",
+  "job": "HL-068",
+  "dir": "Z:/@print/P2/Print HL-068(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "file": "001_M_14.ai",
+  "take": [
+   1
+  ],
+  "drop": []
+ }
+]
