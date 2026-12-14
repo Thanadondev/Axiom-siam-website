@@ -11,7 +11,22 @@ export type LockerView = "front" | "side" | "back";
 export interface LockerHandle {
   /** renders one frame at the given size and returns it as a PNG data URL */
   capture(width: number, height: number): string | null;
+  /**
+   * where spots on the print land on screen now (px from the scene's top left), and whether that
+   * side of the bib faces the camera; null for a spot it can't place (yet)
+   */
+  project(spots: PrintSpot[]): ({ x: number; y: number; vis: boolean } | null)[];
 }
+
+/**
+ * A spot on the print: across (fx) and down (fy) one side's piece as the API draws it, 0..1 —
+ * the front as seen from the front, the back as seen from behind
+ */
+export interface PrintSpot { face: "front" | "back"; fx: number; fy: number }
+/** a tap on the garment: the part hit, and (on the body) the spot of the print under it */
+export interface GarmentPick { part: "body" | "neck" | "arm" | "hem"; face: "front" | "back"; fx: number; fy: number }
+/** how the print pieces lie on the model (api bibs/draw.ts KIT: a piece spans x -W..W, y top..top-H) */
+export type PrintMap = { W: number; top: number; H: number };
 
 const VIEW_ANGLE: Record<LockerView, number> = { front: 0, side: -Math.PI / 2, back: Math.PI };
 
@@ -36,17 +51,36 @@ const FORM_SHIRT = 0.75;
  * `close`: the camera nearer the shirt, for a narrow box beside a form (the bib designer's
  * preview); the studio fills the screen and keeps the room in view.
  */
-const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view: LockerView; mannequin?: boolean; close?: boolean; onFail: () => void }>(
-  function LockerScene({ kit, look, view, mannequin = false, close = false, onFail }, ref) {
+/** a normalized (quantized) attribute's stored integers back to -1..1 / 0..1 (r128 hands back the integers) */
+function unq(a: any): number {
+  if (!a?.normalized) return 1;
+  const t = a.array;
+  return t instanceof Int8Array ? 127 : t instanceof Uint8Array ? 255 : t instanceof Int16Array ? 32767 : t instanceof Uint16Array ? 65535 : 1;
+}
+
+/**
+ * `printMap` + `onPick`: the bib designer's callouts. `project` (on the handle) places spots of the
+ * print on the draped model through its flat-pattern coordinates (_rest); a tap (not a drag) on the
+ * garment calls `onPick` with the part under it.
+ */
+const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view: LockerView; mannequin?: boolean; close?: boolean; printMap?: PrintMap; onPick?: (p: GarmentPick) => void; onFail: () => void }>(
+  function LockerScene({ kit, look, view, mannequin = false, close = false, printMap, onPick, onFail }, ref) {
     const mount = useRef<HTMLDivElement>(null);
     const lookRef = useRef(look);
     const viewRef = useRef(view);
     const failRef = useRef(onFail);
-    const api = useRef<{ setLook(l: JerseyLook): void; capture: LockerHandle["capture"]; resetOrbit(): void } | null>(null);
+    const mapRef = useRef(printMap);
+    const pickRef = useRef(onPick);
+    const api = useRef<{ setLook(l: JerseyLook): void; capture: LockerHandle["capture"]; project: LockerHandle["project"]; resetOrbit(): void } | null>(null);
     lookRef.current = look;
     failRef.current = onFail;
+    mapRef.current = printMap;
+    pickRef.current = onPick;
 
-    useImperativeHandle(ref, () => ({ capture: (w, h) => api.current?.capture(w, h) ?? null }), []);
+    useImperativeHandle(ref, () => ({
+      capture: (w, h) => api.current?.capture(w, h) ?? null,
+      project: spots => api.current?.project(spots) ?? spots.map(() => null),
+    }), []);
     useEffect(() => { api.current?.setLook(look); }, [look]);
     useEffect(() => { viewRef.current = view; api.current?.resetOrbit(); }, [view]);
 
@@ -286,7 +320,124 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
           renderer.render(scene, camera);
           return url;
         };
-        api.current = { setLook, capture, resetOrbit };
+        // ---------- spots of the print on the draped model, and taps on the garment ----------
+        const parts: any[] = [];
+        jersey.group.traverse((o: any) => { if (o.isMesh && o.userData.part) parts.push(o); });
+        const bodies = parts.filter(o => o.userData.part === "Body" && o.geometry.attributes._rest && o.geometry.attributes._restn);
+        type Placed = { mesh: any; p: any; n: any } | null;
+        const placed = new Map<string, Placed>();
+        const place = (s: PrintSpot): Placed => {
+          const m = mapRef.current;
+          if (!m || !bodies.length) return null;
+          const key = `${s.face}|${s.fx.toFixed(3)}|${s.fy.toFixed(3)}|${m.W}|${m.top}|${m.H}`;
+          if (placed.has(key)) return placed.get(key)!;
+          // the flat-pattern point under the spot; then the vertex of that side's outer face nearest it
+          const tx = s.face === "front" ? -m.W + 2 * m.W * s.fx : m.W - 2 * m.W * s.fx;
+          const ty = m.top - m.H * s.fy;
+          let best: Placed = null, bestD = Infinity;
+          for (const mesh of bodies) {
+            const g = mesh.geometry, R = g.attributes._rest, N = g.attributes._restn, P = g.attributes.position, V = g.attributes.normal;
+            const kr = unq(R), kn = unq(N);
+            for (let i = 0; i < R.count; i++) {
+              const nz = N.getZ(i) / kn, z = R.getZ(i) / kr;
+              if (s.face === "front" ? nz < 0.35 || z < 0 : nz > -0.35 || z > 0) continue;
+              const d = (R.getX(i) / kr - tx) ** 2 + (R.getY(i) / kr - ty) ** 2;
+              if (d < bestD) {
+                bestD = d;
+                const kp = unq(P), kv = unq(V);
+                best = {
+                  mesh,
+                  p: new THREE.Vector3(P.getX(i) / kp, P.getY(i) / kp, P.getZ(i) / kp),
+                  n: V ? new THREE.Vector3(V.getX(i) / kv, V.getY(i) / kv, V.getZ(i) / kv) : new THREE.Vector3(0, 0, s.face === "front" ? 1 : -1),
+                };
+              }
+            }
+          }
+          placed.set(key, best);
+          return best;
+        };
+        const tmpP = new THREE.Vector3(), tmpN = new THREE.Vector3(), tmpC = new THREE.Vector3();
+        const project: LockerHandle["project"] = spots => {
+          const w = el.clientWidth, h = el.clientHeight;
+          return spots.map(s => {
+            const at = place(s);
+            if (!at) return null;
+            at.mesh.updateWorldMatrix(true, false);
+            const p = tmpP.copy(at.p).applyMatrix4(at.mesh.matrixWorld);
+            const n = tmpN.copy(at.n).transformDirection(at.mesh.matrixWorld);
+            const facing = n.dot(tmpC.copy(camera.position).sub(p).normalize()) > 0.12;
+            p.project(camera);
+            return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h, vis: facing && p.z < 1 };
+          });
+        };
+
+        // taps are tested on stand-ins with plain float positions: r128's raycast reads a quantized
+        // (meshopt) model's stored integers as they are, as if it were thousands of times its size.
+        // Never drawn (their material is invisible); they ride on their meshes. Not the lining: a tap
+        // lands on the outside
+        const hidden = keep(new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+        const stands = parts.filter(o => /^(Body|Trim_Neck|Trim_Arm|Trim_Hem)$/.test(o.userData.part)).map(mesh => {
+          const src = mesh.geometry, P = src.attributes.position, k = unq(P);
+          const g = keep(new THREE.BufferGeometry());
+          const pos = new Float32Array(P.count * 3);
+          for (let i = 0; i < P.count; i++) { pos[i * 3] = P.getX(i) / k; pos[i * 3 + 1] = P.getY(i) / k; pos[i * 3 + 2] = P.getZ(i) / k; }
+          g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+          if (src.index) g.setIndex(src.index);
+          const stand = new THREE.Mesh(g, hidden);
+          stand.userData = { part: mesh.userData.part, src: mesh };
+          mesh.add(stand);
+          return stand;
+        });
+        const ray = new THREE.Raycaster();
+        const ndc = new THREE.Vector2();
+        const hitAt = (cx: number, cy: number) => {
+          const r = renderer.domElement.getBoundingClientRect();
+          ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+          ray.setFromCamera(ndc, camera);
+          // bands left off a bib are hidden by their material, not their mesh
+          return ray.intersectObjects(stands, false).find((x: any) => x.object.userData.src.material?.visible !== false) ?? null;
+        };
+        const pickOf = (hit: any): GarmentPick | null => {
+          const part = hit.object.userData.part as string;
+          const band = ({ Trim_Neck: "neck", Trim_Arm: "arm", Trim_Hem: "hem" } as const)[part as "Trim_Neck"];
+          if (band) return { part: band, face: "front", fx: 0.5, fy: 0.5 };
+          const g = hit.object.userData.src.geometry, R = g.attributes._rest, N = g.attributes._restn, P = hit.object.geometry.attributes.position;
+          const m = mapRef.current;
+          if (!R || !N || !m || !hit.face) return { part: "body", face: "front", fx: 0.5, fy: 0.5 };
+          // the corner of the face hit nearest the point, and where it lies on the flat pattern
+          const local = hit.object.worldToLocal(hit.point.clone());
+          const kp = 1, kr = unq(R), kn = unq(N);
+          let i = hit.face.a, bestD = Infinity;
+          for (const v of [hit.face.a, hit.face.b, hit.face.c]) {
+            const d = (P.getX(v) / kp - local.x) ** 2 + (P.getY(v) / kp - local.y) ** 2 + (P.getZ(v) / kp - local.z) ** 2;
+            if (d < bestD) { bestD = d; i = v; }
+          }
+          const front = N.getZ(i) / kn >= 0;
+          const x = R.getX(i) / kr, y = R.getY(i) / kr;
+          return { part: "body", face: front ? "front" : "back", fx: front ? (x + m.W) / (2 * m.W) : (m.W - x) / (2 * m.W), fy: (m.top - y) / m.H };
+        };
+        // a tap picks; a drag turns the camera. The pointer shows a hand over the garment
+        let down: { x: number; y: number; t: number } | null = null;
+        let hoverAt = 0;
+        const onDown = (e: PointerEvent) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; };
+        const onUp = (e: PointerEvent) => {
+          const d = down;
+          down = null;
+          if (!d || !pickRef.current || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || performance.now() - d.t > 600) return;
+          const hit = hitAt(e.clientX, e.clientY);
+          const p = hit && pickOf(hit);
+          if (p) pickRef.current(p);
+        };
+        const onMove = (e: PointerEvent) => {
+          if (!pickRef.current || e.buttons || performance.now() - hoverAt < 60) return;
+          hoverAt = performance.now();
+          renderer.domElement.style.cursor = hitAt(e.clientX, e.clientY) ? "pointer" : "";
+        };
+        renderer.domElement.addEventListener("pointerdown", onDown);
+        renderer.domElement.addEventListener("pointerup", onUp);
+        renderer.domElement.addEventListener("pointermove", onMove);
+
+        api.current = { setLook, capture, project, resetOrbit };
 
         const onLost = (e: Event) => { e.preventDefault(); failRef.current(); };
         renderer.domElement.addEventListener("webglcontextlost", onLost);
@@ -326,6 +477,9 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
           cancelAnimationFrame(raf);
           ro.disconnect();
           renderer.domElement.removeEventListener("webglcontextlost", onLost);
+          renderer.domElement.removeEventListener("pointerdown", onDown);
+          renderer.domElement.removeEventListener("pointerup", onUp);
+          renderer.domElement.removeEventListener("pointermove", onMove);
           controls.dispose();
           api.current = null;
           subject.dispose();

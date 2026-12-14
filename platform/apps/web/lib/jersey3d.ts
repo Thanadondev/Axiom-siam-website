@@ -952,6 +952,8 @@ export function buildJerseyFromModel(THREE: any, root: any, opts: { hanger?: boo
     keep(o.geometry);
     // Blender adds .001 suffixes when several garments share a file
     const name = String(o.material?.name ?? "").replace(/\.\d+$/, "");
+    // which part it is, kept past the materials being swapped below (LockerScene picks parts by it)
+    o.userData.part = name;
     (byName[name] ??= []).push(o);
     keep(o.material);
   });

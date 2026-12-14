@@ -9,7 +9,8 @@ import SwatchPicker, { PaletteSource, usePalette, loadPalette, nearestSwatch, ty
 import { PRINTERS, paletteOf, printerById, printerImage, type PrinterId } from "../../../lib/printers";
 import PrinterScene from "../../../components/PrinterScene";
 import ColorChart from "../../../components/ColorChart";
-import LockerScene, { type LockerView } from "../../../components/LockerScene";
+import LockerScene, { type LockerView, type LockerHandle, type PrintSpot, type GarmentPick, type PrintMap } from "../../../components/LockerScene";
+import BibCallouts, { type Callout } from "../../../components/BibCallouts";
 import ColorApproval from "../../../components/ColorApproval";
 import { kitById } from "../../../lib/kits";
 import { loadWorks, workPiece, WORK_PRINTER, type Work, type WorkSide } from "../../../lib/works";
@@ -38,6 +39,17 @@ import { readRoster, numberedLines, countBySize, BIB_SIZES, BIB_SIZE_LABEL, NAME
 
 /** the bib's 3D model: the kit studio's basketball singlet, cut on the same template (CB-005) */
 const BIB_KIT = kitById("bib")!;
+/** how the print pieces lie on that model (the API's bibs/draw.ts KIT), until the drawn pieces bring it */
+const KIT_MAP: PrintMap = { W: 1.171, top: 1.45, H: 2.7293 };
+
+/** the parts of the bib dressed in the designer, each from its own box round the 3D bib */
+type PartId = "number" | "team" | "logo" | "body" | "bands" | "sponsors" | "backName" | "backNumber" | "backSponsors";
+const PART_ORDER: PartId[] = ["number", "team", "logo", "body", "bands", "sponsors", "backName", "backNumber", "backSponsors"];
+/** parts only on the back, and only on the front: picking one turns the bib to show it */
+const BACK_PARTS = new Set<PartId>(["backName", "backNumber", "backSponsors"]);
+const FRONT_PARTS = new Set<PartId>(["number", "team", "logo", "sponsors"]);
+/** across the front piece, the centre of a chest logo / front number at the left, middle or right (the API's LAYOUT.front) */
+const FRONT_X = { left: 0.264, center: 0.5, right: 0.743 } as const;
 type Pieces = { map: { W: number; top: number; H: number }; sides: { front: string; back: string }[] };
 
 type Product = "bib_r" | "bib_n";
@@ -172,6 +184,27 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   const [no3d, setNo3d] = useState(false);   // no WebGL here: the order sheet only
   const [face, setFace] = useState<LockerView>("front");
   const [side3d, setSide3d] = useState<0 | 1>(0);
+  // the part of the bib being dressed (its box picked on the 3D bib), null: the list of parts
+  const [part, setPart] = useState<PartId | null>(null);
+  const scene3d = useRef<LockerHandle>(null);
+  const spotsRef = useRef<Record<"front" | "back", Partial<Record<PartId, { spot: PrintSpot }>>>>({ front: {}, back: {} });
+  const choosePart = useCallback((id: PartId) => {
+    setPart(id);
+    if (BACK_PARTS.has(id)) setFace("back");
+    else if (FRONT_PARTS.has(id)) setFace(f => (f === "back" ? "front" : f));
+  }, []);
+  // a tap on the 3D bib: a band, or the part printed nearest the spot tapped (the body when none is near)
+  const onPick3d = useCallback((p: GarmentPick) => {
+    if (p.part !== "body") { choosePart("bands"); return; }
+    let best: PartId = "body", bestD = 0.14 ** 2;
+    for (const [id, s] of Object.entries(spotsRef.current[p.face]) as [PartId, { spot: PrintSpot }][]) {
+      if (id === "body" || id === "bands") continue;
+      // the piece is 1.165 times as tall as it is wide
+      const d = (s.spot.fx - p.fx) ** 2 + ((s.spot.fy - p.fy) * 1.165) ** 2;
+      if (d < bestD) { bestD = d; best = id; }
+    }
+    choosePart(best);
+  }, [choosePart]);
   const [pieces, setPieces] = useState<Pieces | null>(null);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [addrId, setAddrId] = useState("");
@@ -224,7 +257,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
       setProduct("bib_r");
       setSides([fitSide(chart, sideOf("A", SIDE_A)), fitSide(chart, sideOf("B", SIDE_B))]);
       setFromWork(w);
-      setStep("team");
+      setStep("design");
     }).catch(() => {});
     return () => { live = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -332,8 +365,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
     pieceUrls.current.forEach(u => URL.revokeObjectURL(u));
   }, []);
 
-  // ---------- the 3D bib: the side being coloured, wearing its drawn pieces
-  useEffect(() => { if (step === "sideA") setSide3d(0); else if (step === "sideB") setSide3d(1); }, [step]);
+  // ---------- the 3D bib: the side being dressed, wearing its drawn pieces
   const at3d = product === "bib_r" ? side3d : 0;
   const sample = design.roster[0];
   const look3d = useMemo<JerseyLook>(() => {
@@ -440,8 +472,9 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
     }
   }
 
-  const shell = (children: React.ReactNode, narrow = false) => (
-    <AppShell narrow={narrow} wide={!narrow} station="printing" lang={lang} onLang={setLang}>{children}</AppShell>
+  // `hero`: the printing station's picture across the top (not while dressing the bib: the 3D bib is the page)
+  const shell = (children: React.ReactNode, narrow = false, hero = true) => (
+    <AppShell narrow={narrow} wide={!narrow} station={hero ? "printing" : undefined} lang={lang} onLang={setLang}>{children}</AppShell>
   );
   if (loading) return shell(<div className="acard"><p className="asub">{L("กำลังโหลด…", "Loading…", "読み込み中…")}</p></div>, true);
   if (!user)
@@ -458,17 +491,10 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   const sizeName = (z: string) => BIB_SIZE_LABEL[z as BibSize] ?? z;
   const steps: { id: StepId; label: string }[] = [
     { id: "printer", label: L("เครื่องพิมพ์", "Printer", "プリンター") },
-    { id: "product", label: L("สินค้า", "Product", "商品") },
-    { id: "team", label: L("ชื่อทีมและฟอนต์", "Team name and font", "チーム名と書体") },
-    { id: "logo", label: L("โลโก้ทีม", "Team logo", "チームロゴ") },
-    { id: "sponsors", label: L("สปอนเซอร์", "Sponsors", "スポンサー") },
-    ...(product === "bib_r"
-      ? [{ id: "sideA" as const, label: L("สีด้าน A", "Side A colours", "A面の色") }, { id: "sideB" as const, label: L("สีด้าน B", "Side B colours", "B面の色") }]
-      : [{ id: "sideA" as const, label: L("สีและลาย", "Colours and pattern", "色と柄") }]),
+    { id: "design", label: L("แต่งเอี๊ยม", "Dress the bib", "ビブスをデザイン") },
     { id: "roster", label: L("รายชื่อ เบอร์ ไซส์", "Names and sizes", "名前・サイズ") },
     { id: "delivery", label: L("การจัดส่ง", "Delivery", "お届け方法") },
   ];
-  // side B gone (made an N-bib): back to the start
   const at = Math.max(0, steps.findIndex(x => x.id === step)), now = steps[at].id;
   const prev = steps[at - 1], next = steps[at + 1];
   // which printer's chart the colours come from, over every set of colour pickers
@@ -479,50 +505,431 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
       <button type="button" className="dlink" onClick={() => go("printer")}>{L("เปลี่ยนเครื่อง", "Change printer", "プリンターを変更")}</button>
     </p>
   );
+  const canOrder = !busy && !!printer && !!bd && !roster.errors.length && (toAgent || !!addrId) && !!user.isVerified;
+
+  // ---------- the parts of the bib, each dressed from its own box round the 3D bib
+  const posName = (p: Pos) => (p === "left" ? L("ซ้าย", "Left", "左") : p === "center" ? L("กลาง", "Middle", "中央") : L("ขวา", "Right", "右"));
+  const mmText = (v: number) => L(`${v} มม.`, `${v} mm`, `${v}mm`);
+  const mmOf = (k: keyof typeof TEXT_SIZE) => Math.round(TEXT_SIZE[k].mm * (textScale[TEXT_SIZE[k].item] ?? 1));
+  const sideName = (i: number) => L(`ด้าน ${"AB"[i]}`, `Side ${"AB"[i]}`, `${"AB"[i]}面`);
+  const cur = sides[at3d]; // the side on the 3D bib, the one being dressed
+  const sw = (...cs: string[]) => cs.map((c, i) => <i key={i} className="sw" style={{ background: c }} />);
+  const inkSw = (s: Side) => sw(s.ink, ...(s.outline ? [s.inkOutline] : []));
+  const patternSw = (s: Side) => (s.pattern === "library" ? s.library?.colors ?? [] : s.pattern !== "plain" ? [s.patternColor] : []);
+  const patternName = (s: Side) => {
+    if (s.pattern === "library") return L("ลายจากงานจริง", "From a real job", "実績の柄");
+    const p = BIB_PATTERNS.find(x => x.id === s.pattern);
+    return p ? L(p.label[0], p.label[1], p.label[2]) : "";
+  };
+  const filled = (slots: SponsorSlot[]) => slots.filter(x => sponsors[x]).length;
+  const notPrinted = L("ไม่พิมพ์", "Not printed", "プリントなし");
+  const partTitle: Record<PartId, string> = {
+    number: L("เบอร์ด้านหน้า", "Front number", "前面の番号"),
+    team: L("ชื่อทีม", "Team name", "チーム名"),
+    logo: L("โลโก้ทีม", "Team logo", "チームロゴ"),
+    body: L("สีตัวเสื้อและลาย", "Body colour and pattern", "地色と柄"),
+    bands: L("แถบกุ้น", "Rib bands", "リブ"),
+    sponsors: L("สปอนเซอร์ด้านหน้า", "Front sponsors", "前面のスポンサー"),
+    backName: L("ชื่อด้านหลัง", "Name on the back", "背面の名前"),
+    backNumber: L("เบอร์ด้านหลัง", "Back number", "背番号"),
+    backSponsors: L("สปอนเซอร์ด้านหลัง", "Back sponsors", "背面のスポンサー"),
+  };
+  const partValue: Record<PartId, React.ReactNode> = {
+    number: show.frontNumber ? <>{inkSw(cur)}{posName(numberPos)} · {mmText(mmOf("frontNumber"))}</> : notPrinted,
+    team: !show.frontTeam ? notPrinted : team.trim() ? <span className="t">{team.trim()}</span> : L("ยังไม่ใส่ชื่อทีม", "No team name yet", "チーム名未入力"),
+    // eslint-disable-next-line @next/next/no-img-element
+    logo: !show.frontLogo ? notPrinted : logo ? <><img src={logo.data} alt="" />{posName(logoPos)}</> : L("ยังไม่มีโลโก้", "No logo yet", "ロゴ未設定"),
+    body: <>{sw(cur.body, ...patternSw(cur))}{patternName(cur)}</>,
+    bands: cur.ribs ? <>{sw(cur.rib.neck, cur.rib.arm, cur.rib.hem)}{L("คอ · แขน · ชาย", "neck · arms · hem", "衿・袖・裾")}</> : L("ไม่มีแถบกุ้น", "No bands", "リブなし"),
+    sponsors: L(`ใส่แล้ว ${filled(["left", "right"])} จาก 2 ช่อง`, `${filled(["left", "right"])} of 2 filled`, `2枠中${filled(["left", "right"])}枠`),
+    backName: show.backName ? <>{inkSw(cur)}{mmText(mmOf("backName"))}</> : notPrinted,
+    backNumber: show.backNumber ? <>{inkSw(cur)}{mmText(mmOf("backNumber"))}</> : notPrinted,
+    backSponsors: L(`ใส่แล้ว ${filled(["backLeft", "backCenter", "backRight"])} จาก 3 ช่อง`, `${filled(["backLeft", "backCenter", "backRight"])} of 3 filled`, `3枠中${filled(["backLeft", "backCenter", "backRight"])}枠`),
+  };
+  const partOff: Partial<Record<PartId, boolean>> = {
+    number: !show.frontNumber, team: !show.frontTeam, logo: !show.frontLogo, bands: !cur.ribs, backName: !show.backName, backNumber: !show.backNumber,
+  };
+  // where each part's line points: its place in the print file (the API's LAYOUT, design.ts), and its box's column
+  const stack = logoCenter && numberCenter && show.frontNumber;
+  const spots: Record<"front" | "back", Partial<Record<PartId, { spot: PrintSpot; side: "l" | "r" }>>> = {
+    front: {
+      number: { spot: { face: "front", fx: FRONT_X[numberPos], fy: numberCenter ? (stack ? 0.46 : 0.5) : 0.348 }, side: numberPos === "right" ? "r" : "l" },
+      team: { spot: { face: "front", fx: 0.5, fy: stack ? 0.33 : numberCenter && show.frontNumber ? 0.64 : 0.5 }, side: "l" },
+      logo: { spot: { face: "front", fx: FRONT_X[logoPos], fy: stack ? 0.69 : 0.338 }, side: logoPos === "left" ? "l" : "r" },
+      body: { spot: { face: "front", fx: 0.82, fy: 0.6 }, side: "r" },
+      bands: { spot: { face: "front", fx: 0.3, fy: 0.985 }, side: "l" },
+      // (a little in from the corner logo's centre: the hanging bib's bottom corners turn away round the side)
+      sponsors: { spot: { face: "front", fx: 0.7, fy: 0.87 }, side: "r" },
+    },
+    back: {
+      backName: { spot: { face: "back", fx: 0.5, fy: 0.175 }, side: "l" },
+      backNumber: { spot: { face: "back", fx: 0.5, fy: 0.45 }, side: "r" },
+      backSponsors: { spot: { face: "back", fx: 0.2, fy: 0.72 }, side: "l" },
+      body: { spot: { face: "back", fx: 0.8, fy: 0.62 }, side: "r" },
+      bands: { spot: { face: "back", fx: 0.25, fy: 0.985 }, side: "l" },
+    },
+  };
+  spotsRef.current = spots;
+  const callouts: Callout[] = PART_ORDER.flatMap((id, k) => {
+    const s = spots[face === "back" ? "back" : "front"][id];
+    return s ? [{ id, n: k + 1, title: partTitle[id], value: partValue[id], spot: s.spot, side: s.side, off: partOff[id] }] : [];
+  });
+
+  const showName: Record<(typeof SHOW)[number], string> = {
+    frontNumber: L("เบอร์ด้านหน้า", "Front number", "前面の番号"),
+    frontLogo: L("โลโก้ด้านหน้า", "Front logo", "前面のロゴ"),
+    frontTeam: L("ชื่อทีมด้านหน้า", "Team name on the front", "前面のチーム名"),
+    backName: L("ชื่อด้านหลัง", "Name on the back", "背面の名前"),
+    backNumber: L("เบอร์ด้านหลัง", "Back number", "背番号"),
+  };
+  /** printed or not, and how big */
+  const sizeRow = (k: (typeof SHOW)[number]) => {
+    const name = showName[k];
+    const z = k === "frontLogo" ? null : TEXT_SIZE[k], g = z ? textScale[z.item] ?? 1 : 1;
+    return (
+      <div className="bd-sizes">
+        <div className="bd-size" data-off={show[k] ? undefined : ""}>
+          <label><input type="checkbox" checked={show[k]} onChange={e => setShow(s => ({ ...s, [k]: e.target.checked }))} /> {L("พิมพ์", "Print it", "プリントする")}</label>
+          {z ? (
+            <>
+              <input type="range" min={z.min} max={z.max} step={0.05} value={g} disabled={!show[k]}
+                aria-label={L(`ขนาด${name}`, `${name} size`, `${name}のサイズ`)} aria-valuetext={mmText(Math.round(z.mm * g))}
+                onChange={e => scaleText(z.item, Math.round(Number(e.target.value) * 100) / 100)} />
+              <span className="bd-size-mm">
+                <MmInput value={Math.round(z.mm * g)} min={Math.ceil(z.mm * z.min)} max={Math.floor(z.mm * z.max)} disabled={!show[k]}
+                  label={L(`ความสูง${name} (มม.)`, `${name} height (mm)`, `${name}の高さ（mm）`)} unit={L("มม.", "mm", "mm")}
+                  onCommit={v => scaleText(z.item, v / z.mm)} />
+                {g !== 1 && <button type="button" className="dlink" disabled={!show[k]} onClick={() => scaleText(z.item, 1)}>{L("ขนาดปกติ", "Usual size", "標準サイズ")}</button>}
+              </span>
+            </>
+          ) : <><span /><span className="bd-size-mm dim">{mmText(85)}</span></>}
+        </div>
+      </div>
+    );
+  };
+  const sizeNote = (
+    <p className="dim" style={{ fontSize: 12.5, margin: "6px 0 0" }}>
+      {L("ความสูงของตัวอักษรบนไซส์ M ไซส์อื่นย่อ-ขยายตามตัวเสื้อ ชื่อหรือเบอร์ที่ยาวจะเล็กลงเองให้พอดีกับเสื้อ",
+        "Letter heights on an M bib; other sizes scale with the bib. A long name or number is made smaller to fit.",
+        "Mサイズでの文字の高さです。他のサイズは身頃に合わせて拡大・縮小します。長い名前や番号は収まるよう小さくなります。")}
+    </p>
+  );
+  const posSeg = (label: string, value: Pos, set: (p: Pos) => void) => (
+    <div className="bd-seg" role="radiogroup" aria-label={label}>
+      {(["left", "center", "right"] as const).map(p => (
+        <button key={p} type="button" role="radio" aria-checked={value === p} onClick={() => set(p)}>{posName(p)}</button>
+      ))}
+    </div>
+  );
+  /** the font and the colours of the team name, the numbers and the names: one for them all */
+  const lettering = (
+    <>
+      <h3 className="bd-h3">{L("ตัวอักษร (ใช้ร่วมกันทั้งชื่อทีม ชื่อ และเบอร์)", "Lettering (one for the team name, names and numbers)", "文字（チーム名・名前・番号で共通）")}</h3>
+      <span className="flabel">{L("ฟอนต์", "Font", "書体")}</span>
+      <div className="bd-fonts" role="radiogroup">
+        {FONTS.map(f => (
+          <label key={f.id} className="ou-product" data-on={font === f.id ? "" : undefined}>
+            <input type="radio" name="font" checked={font === f.id} onChange={() => setFont(f.id)} />
+            <b style={{ fontFamily: `"${f.family}", sans-serif`, fontSize: 22 }}>{f.sample}</b>
+            <span className="dim">{f.name}</span>
+          </label>
+        ))}
+      </div>
+      <span className="flabel">{L("ฟอนต์ของทีมเอง (ถ้ามี)", "Your team's own font (optional)", "チーム独自のフォント（任意）")}</span>
+      <div className="bd-teamfont">
+        {teamFont && <span className="sample" style={{ fontFamily: `"${teamFont.family}", sans-serif` }}>10 ABC</span>}
+        <button type="button" className="abtn ghost" disabled={fontBusy} onClick={() => fontInput.current?.click()}>
+          {fontBusy ? L("กำลังนำเข้า…", "Adding…", "読み込み中…") : teamFont ? L("เปลี่ยนฟอนต์", "Change font", "フォントを変更") : L("อัปโหลดฟอนต์ (.ttf .otf .woff)", "Upload a font (.ttf .otf .woff)", "フォントをアップロード（.ttf .otf .woff）")}
+        </button>
+        {teamFont && <button type="button" className="minibtn" onClick={() => setTeamFont(null)}>{L("ไม่ใช้", "Don't use it", "使わない")}</button>}
+      </div>
+      <input ref={fontInput} type="file" accept={TEAM_FONT_ACCEPT} hidden onChange={e => onFont(e.target.files?.[0])} />
+      {teamFont && (
+        <p className="dim" style={{ fontSize: 12.5, margin: "6px 0 0" }}>
+          {teamFont.name} · {L(
+            "ชื่อ เบอร์ และชื่อทีมใช้ฟอนต์นี้ ตัวอักษรที่ฟอนต์นี้ไม่มี (เช่น ภาษาไทย) ใช้ฟอนต์ที่เลือกด้านบนแทน",
+            "names, numbers and the team name are set in it; any letter it lacks (Thai, say) comes from the font picked above",
+            "名前・番号・チーム名はこのフォントで作成します。含まれない文字（タイ文字など）は上で選んだ書体になります",
+          )}
+        </p>
+      )}
+      {fontErr && <p className="ou-warn">⚠ {fontErr}</p>}
+      <span className="flabel">{L("สีชื่อ-เบอร์", "Name and number colour", "名前・番号の色")}</span>
+      {sourceLine}
+      {used.map((s, i) => (
+        <InkFields key={i} L={L} side={s} onChange={v => setSide(i as 0 | 1, v)} title={product === "bib_r" ? sideName(i) : undefined} />
+      ))}
+    </>
+  );
+  const SPONSOR_ROWS = [
+    { title: L("ด้านหน้า มุมล่าง (มองจากด้านหน้า)", "Front, bottom corners (looking at the front)", "前面・下の角（正面から見て）"), box: { h: 80, maxW: 170 },
+      slots: [["left", L("ซ้ายล่าง", "Bottom left", "左下")], ["right", L("ขวาล่าง", "Bottom right", "右下")]] },
+    { title: L("ด้านหลัง ใต้เบอร์ (มองจากด้านหลัง)", "Back, under the number (looking at the back)", "背面・番号の下（背中側から見て）"), box: { h: 65, maxW: 130 },
+      slots: [["backLeft", L("ซ้าย", "Left", "左")], ["backCenter", L("กลาง", "Middle", "中央")], ["backRight", L("ขวา", "Right", "右")]] },
+  ] as { title: string; box: { h: number; maxW: number }; slots: [SponsorSlot, string][] }[];
+  const sponsorRow = (row: (typeof SPONSOR_ROWS)[number]) => (
+    <>
+      <p className="asub" style={{ fontSize: 13 }}>{L(
+        "พิมพ์สีตามไฟล์ ใส่ได้ทุกช่องหรือบางช่อง ขนาดเป็นของไซส์ M (ไซส์อื่นย่อขยายตาม)",
+        "Printed in the file's own colours; fill any of the slots. Sizes are for size M (other sizes scale)",
+        "ファイルの色のまま印刷。どの枠にも入れられます。サイズはMサイズ基準（他のサイズは比例）",
+      )}</p>
+      <div className="bd-sponsor-row">
+        <span className="flabel">{row.title} · {L("ไม่เกิน", "up to", "最大")} {row.box.maxW}×{row.box.h} {L("มม.", "mm", "mm")}</span>
+        <div className="bd-sponsors" data-n={row.slots.length}>
+          {row.slots.map(([slot, name]) => {
+            const s = sponsors[slot];
+            const q = s && logoDpi(s.w, s.h, roster.rows.map(r => r.size), row.box);
+            return (
+              <div key={slot} className="bd-slot">
+                <div className="pic">{s ? <img src={s.data} alt="" /> : <span className="dim">{L("ไม่มี", "None", "なし")}</span>}</div>
+                <strong>{name}</strong>
+                <div className="acts">
+                  <button type="button" className="minibtn" disabled={!!sponsorBusy} onClick={() => { sponsorSlot.current = slot; sponsorInput.current?.click(); }}>
+                    {sponsorBusy === slot ? L("กำลังนำเข้า…", "Adding…", "読み込み中…") : s ? L("เปลี่ยน", "Change", "変更") : L("เลือกไฟล์", "Choose", "選択")}
+                  </button>
+                  {s && <button type="button" className="minibtn" onClick={() => setSponsors(v => { const n = { ...v }; delete n[slot]; return n; })}>{L("เอาออก", "Remove", "削除")}</button>}
+                </div>
+                {q && <span className={q.dpi < 150 ? "ou-warn" : "dim"} style={{ fontSize: 11.5 }}>
+                  {q.dpi >= 250 ? "✓ " : "⚠ "}{q.dpi} dpi{q.dpi < 150 ? L(" — ภาพจะแตก", " — blurry", " — 粗い") : ""}
+                </span>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <input ref={sponsorInput} type="file" accept={LOGO_ACCEPT} hidden onChange={e => onSponsor(e.target.files?.[0])} />
+      {sponsorErr && <p className="ou-warn">⚠ {sponsorErr}</p>}
+    </>
+  );
+  const logoEditor = (
+    <>
+      <div className="bd-logo">
+        <div className="pic">{logo ? <img src={logo.data} alt="" /> : <span className="dim">{L("ยังไม่มีโลโก้", "No logo yet", "ロゴ未設定")}</span>}</div>
+        <div style={{ display: "grid", gap: 8, justifyItems: "start" }}>
+          <button type="button" className="abtn ghost" disabled={logoBusy} onClick={() => logoInput.current?.click()}>
+            {logoBusy ? L("กำลังนำเข้า…", "Adding…", "読み込み中…") : logo ? L("เปลี่ยนโลโก้", "Change logo", "ロゴを変更") : L("เลือกไฟล์โลโก้", "Choose a logo file", "ロゴファイルを選択")}
+          </button>
+          {logo && <button type="button" className="minibtn" onClick={() => setLogo(null)}>{L("ไม่ใส่โลโก้", "No logo", "ロゴなし")}</button>}
+          <span className="dim" style={{ fontSize: 12.5 }}>{L("PNG พื้นใสดีที่สุด · JPG พื้นขาวจะลบพื้นให้ · ไม่เกิน 8MB", "A PNG with a clear background works best · a white JPG background is removed · up to 8 MB", "背景が透明なPNGがおすすめ · JPGの白背景は自動で除去 · 最大8MB")}</span>
+        </div>
+      </div>
+      <input ref={logoInput} type="file" accept={LOGO_ACCEPT} hidden onChange={e => onLogo(e.target.files?.[0])} />
+      {logo && (() => {
+        // how sharp it prints where it prints biggest (the largest size on the list)
+        // under a middle number the logo prints bigger (the API's LAYOUT.front.stack)
+        const q = logoDpi(logo.w, logo.h, roster.rows.map(r => r.size), stack ? { h: 170, maxW: 260 } : undefined);
+        const tone = q.dpi >= 250 ? "ok" : q.dpi >= 150 ? "soft" : "bad";
+        return (
+          <p className={tone === "bad" ? "ou-warn" : "dim"} style={{ fontSize: 13, margin: "10px 0 0" }}>
+            {tone === "ok" ? "✓ " : "⚠ "}
+            {L(
+              `${logo.w}×${logo.h} px · พิมพ์สูง ${q.mm} มม. (ไซส์ ${q.size}) ≈ ${q.dpi} dpi`,
+              `${logo.w}×${logo.h} px · printed ${q.mm} mm tall (size ${q.size}) ≈ ${q.dpi} dpi`,
+              `${logo.w}×${logo.h} px · 印刷時の高さ ${q.mm}mm（${q.size}サイズ）≈ ${q.dpi} dpi`,
+            )}
+            {logo.svg ? L(" · SVG คมทุกขนาด", " · SVG, sharp at any size", " · SVGはどのサイズでも鮮明") : ""}
+            {tone === "soft" && L(" — ใช้ได้ แต่ถ้ามีไฟล์ใหญ่กว่านี้จะคมกว่า", " — fine, but a bigger file would print sharper", " — 使用できますが、より大きいファイルの方が鮮明です")}
+            {tone === "bad" && L(" — ภาพจะแตกตอนพิมพ์ ใช้ไฟล์ที่ใหญ่กว่านี้หรือ SVG", " — this will print blurry; use a bigger file or an SVG", " — 印刷すると粗くなります。より大きいファイルかSVGをお使いください")}
+          </p>
+        );
+      })()}
+      {logoErr && <p className="ou-warn">⚠ {logoErr}</p>}
+      {sizeRow("frontLogo")}
+      {show.frontLogo && (
+        <>
+          <span className="flabel">{L("ตำแหน่งโลโก้ (มองจากด้านหน้า)", "Logo position (looking at the front)", "ロゴの位置（正面から見て）")}</span>
+          {posSeg(L("ตำแหน่งโลโก้", "Logo position", "ロゴの位置"), logoPos, placeLogo)}
+          {show.frontNumber && !numberCenter && <p className="dim" style={{ fontSize: 12.5, margin: "6px 0 0" }}>{logoCenter
+            ? (numberRight
+              ? L("เบอร์ด้านหน้าอยู่ทางขวา และเล็กลงถ้าที่ไม่พอ — เบอร์ \"กลาง\" ได้เบอร์ใหญ่กว่า", "the front number is on the right, smaller if it doesn't fit — a \"Middle\" number stays full size", "前面の番号は右側に入り、入らない場合は小さくなります。「中央」の番号なら大きいままです")
+              : L("เบอร์ด้านหน้าอยู่ทางซ้าย และเล็กลงถ้าที่ไม่พอ — เบอร์ \"กลาง\" ได้เบอร์ใหญ่กว่า", "the front number is on the left, smaller if it doesn't fit — a \"Middle\" number stays full size", "前面の番号は左側に入り、入らない場合は小さくなります。「中央」の番号なら大きいままです"))
+            : L("เบอร์ด้านหน้าจะอยู่อีกฝั่ง", "the front number goes on the other side", "前面の番号は反対側に入ります")}</p>}
+          {stack && <p className="dim" style={{ fontSize: 12.5, margin: "6px 0 0" }}>{L("ชื่อทีมอยู่เหนือเบอร์ โลโก้อยู่ใต้เบอร์และใหญ่ขึ้น (สูงสุด 170 มม. เล็กลงถ้าชนสปอนเซอร์)", "the team name goes above the number, the logo under it, bigger (up to 170 mm; smaller to clear the sponsors)", "チーム名は番号の上、ロゴは番号の下に大きく入ります（最大170mm、スポンサーに重なる場合は小さく）")}</p>}
+        </>
+      )}
+    </>
+  );
+  const editor = (id: PartId): React.ReactNode => {
+    switch (id) {
+      case "number":
+        return <>
+          {sizeRow("frontNumber")}
+          {show.frontNumber && <>
+            <span className="flabel">{L("ตำแหน่ง (มองจากด้านหน้า)", "Position (looking at the front)", "位置（正面から見て）")}</span>
+            {posSeg(L("ตำแหน่งเบอร์ด้านหน้า", "Front number position", "前面の番号の位置"), numberPos, placeNumber)}
+          </>}
+          {sizeNote}
+          {lettering}
+        </>;
+      case "team":
+        return <>
+          <label className="flabel" htmlFor="bd-team">{L("ชื่อทีม (พิมพ์ด้านหน้า)", "Team name (printed on the front)", "チーム名（前面にプリント）")}</label>
+          <input id="bd-team" className="ainput" value={team} maxLength={30} onChange={e => setTeam(e.target.value)} placeholder="SAGINUMA FC" />
+          {sizeRow("frontTeam")}
+          {sizeNote}
+          {lettering}
+        </>;
+      case "logo":
+        return logoEditor;
+      case "body":
+        return <BodyFields L={L} side={cur} onChange={v => setSide(at3d, v)} source={sourceLine} onInk={() => choosePart("number")} />;
+      case "bands":
+        return <BandFields L={L} side={cur} onChange={v => setSide(at3d, v)} source={sourceLine} />;
+      case "sponsors":
+        return sponsorRow(SPONSOR_ROWS[0]);
+      case "backName":
+      case "backNumber":
+        return <>{sizeRow(id)}{sizeNote}{lettering}</>;
+      case "backSponsors":
+        return sponsorRow(SPONSOR_ROWS[1]);
+    }
+  };
+  const productPick = (
+    <div className="ou-products" role="radiogroup" aria-label={L("สินค้า", "Product", "商品")}>
+      {([["bib_n", "N-bib", L("ด้านเดียว", "Single-sided", "片面")], ["bib_r", "R-bib", L("2 ด้าน กลับด้านได้", "Reversible, 2 sides", "リバーシブル（両面）")]] as const).map(([id, name, sub]) => (
+        <label key={id} className="ou-product" data-on={product === id ? "" : undefined}>
+          <input type="radio" name="product" checked={product === id} onChange={() => setProduct(id)} />
+          <b>{name}</b>
+          <span className="dim">{sub}</span>
+          {prices[id] !== undefined && <span className="price">{baht(prices[id])}{L("/ตัว", " / piece", "／枚")}</span>}
+        </label>
+      ))}
+    </div>
+  );
+  const sideSwitch = product === "bib_r" && (
+    <div className="bd-seg" role="group" aria-label={L("ด้านที่แต่ง", "Side", "面")}>
+      {[0, 1].map(i => <button key={i} type="button" aria-pressed={at3d === i} onClick={() => setSide3d(i as 0 | 1)}>{sideName(i)}</button>)}
+    </div>
+  );
+  const panel = part ? (
+    <div className="acard dz-panel">
+      <div className="dz-panel-head">
+        <button type="button" className="dz-back" onClick={() => setPart(null)} aria-label={L("กลับไปรายการ", "Back to the parts", "パーツ一覧へ")}>←</button>
+        <h2 className="ah2">{partTitle[part]}</h2>
+        {(part === "body" || part === "bands") && sideSwitch}
+      </div>
+      {editor(part)}
+    </div>
+  ) : (
+    <div className="acard dz-panel">
+      <h2 className="ah2">{L("แต่งเอี๊ยมของทีม", "Dress your team's bib", "チームのビブスをデザイン")}</h2>
+      <p className="asub" style={{ marginTop: 0 }}>{L(
+        "แตะที่ตัวเอี๊ยม หรือกล่องรอบตัวเอี๊ยม เพื่อแต่งส่วนนั้น · ลากเพื่อหมุนดู",
+        "Tap the bib, or a box round it, to dress that part · drag to turn it",
+        "ビブスか周りのボックスをタップしてそのパーツを編集 · ドラッグで回転",
+      )}</p>
+      <span className="flabel">{L("สินค้า", "Product", "商品")}</span>
+      {productPick}
+      <span className="flabel">{L("ส่วนที่แต่งได้", "Parts to dress", "編集できるパーツ")}</span>
+      <div className="dz-list">
+        {PART_ORDER.map((id, k) => (
+          <button key={id} type="button" data-off={partOff[id] ? "" : undefined} onClick={() => choosePart(id)}>
+            <span className="dz-n">{k + 1}</span><b>{partTitle[id]}</b><span className="v">{partValue[id]}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  const stage = (
+    <>
+      {(!show3d || no3d) && sheet && sheet.sizes.length > 1 && (
+        <div className="bd-tabs" role="tablist" aria-label={L("ไซส์", "Size", "サイズ")}>
+          {sheet.sizes.map(z => <button key={z} type="button" role="tab" aria-selected={sheet.size === z} onClick={() => setSheetSize(z)}>{sizeName(z)}</button>)}
+        </div>
+      )}
+      <div className="dz-stage" data-busy={drawing || !pieces ? "" : undefined}>
+        {show3d && !no3d ? (
+          <>
+            <LockerScene ref={scene3d} kit={BIB_KIT} look={look3d} view={face} close printMap={pieces?.map ?? KIT_MAP} onPick={onPick3d} onFail={() => setNo3d(true)} />
+            <BibCallouts scene={scene3d} items={callouts} active={part} onPick={id => choosePart(id as PartId)} label={L("ส่วนต่างๆ ของเอี๊ยม", "Parts of the bib", "ビブスのパーツ")} />
+          </>
+        ) : (
+          <a className="dz-sheet" data-busy={drawing ? "" : undefined} href={sheet?.url} target="_blank" rel="noreferrer" aria-label={L("เปิดใบสั่งงานเต็มจอ", "Open the order sheet full size", "オーダーシートを拡大表示")}>
+            {sheet ? <img src={sheet.url} alt={L("ตัวอย่างใบสั่งงาน", "Order sheet preview", "オーダーシートのプレビュー")} /> : <span className="dim">{L("กำลังวาด…", "Drawing…", "作成中…")}</span>}
+          </a>
+        )}
+        <div className="bd-3d-ctl">
+          {show3d && !no3d && (["front", "side", "back"] as LockerView[]).map(v => (
+            <button key={v} type="button" aria-pressed={face === v} onClick={() => setFace(v)}>
+              {v === "front" ? L("ด้านหน้า", "Front", "前") : v === "side" ? L("ด้านข้าง", "Side", "横") : L("ด้านหลัง", "Back", "後ろ")}
+            </button>
+          ))}
+          {product === "bib_r" && [0, 1].map(i => (
+            <button key={i} type="button" className={i === 0 ? "gap" : undefined} aria-pressed={at3d === i} onClick={() => setSide3d(i as 0 | 1)}>{sideName(i)}</button>
+          ))}
+          {!no3d && <button type="button" className="gap" aria-pressed={!show3d} onClick={() => setShow3d(v => !v)}>{L("ใบสั่งงาน", "Order sheet", "オーダーシート")}</button>}
+        </div>
+      </div>
+      {sheetErr && <p className="ou-warn">⚠ {sheetErr}</p>}
+      <p className="dim" style={{ fontSize: 12.5, marginTop: 6 }}>{L("ลายบนตัวเสื้อวาดจากไฟล์งานจริง สีบนจออาจต่างจากของจริงเล็กน้อย", "The print on the bib is drawn from the real print files; colours on screen may differ slightly", "ビブの柄は実際の入稿データから描いています（画面の色は実物と多少異なります）")}</p>
+    </>
+  );
+
   return shell(
     <PaletteSource.Provider value={paletteOf(printer)}>
       <Link href="/account" className="asub" style={{ display: "inline-block", marginBottom: 12 }}>{L("← กลับไปบัญชีของฉัน", "← Back to my account", "← マイアカウントへ戻る")}</Link>
+      {now !== "design" && (
+        <div className="acard">
+          <div className="eyebrow">{L("ออกแบบเอี๊ยมบนเว็บ", "Design your bibs", "Webでビブスをデザイン")}</div>
+          <h1 className="atitle" style={{ marginBottom: 4 }}>{L("เอี๊ยมของทีม", "Your team's bibs", "チームのビブス")}</h1>
+          <p className="asub" style={{ margin: 0 }}>
+            {L(
+              "เลือกสีจากชาร์ตสีของโรงงาน ใส่โลโก้และรายชื่อ — ระบบทำไฟล์งานแบบเดียวกับที่ทีมกราฟิกทำให้ ส่งเข้าผลิตได้ทันทีหลังชำระเงิน",
+              "Pick colours from the factory's colour chart, add your logo and names — the print files are made the same way our graphics team makes them, ready for production once you've paid.",
+              "工場のカラーチャートから色を選び、ロゴと名簿を入れるだけ。グラフィックチームと同じ形式の入稿データを自動で作成し、お支払い後すぐに制作に入れます。",
+            )}
+            {" · "}{L("มีไฟล์ Illustrator แล้ว? ", "Have Illustrator files? ", "Illustratorデータをお持ちの方は")}<Link className="dlink" href="/order/upload">{L("ส่งไฟล์ .zip", "send your .zip", ".zipで入稿")}</Link>
+          </p>
+        </div>
+      )}
+
+      <VerifyEmailNotice lang={lang} />
+      {fromWork && (
+        <div className="acard bd-from" role="status">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={workPiece(fromWork, "A", "front")} alt="" />
+          <p>
+            {L(`เริ่มจากงาน ${fromWork.job}: ตั้งเครื่องพิมพ์ สีตัวเสื้อ สีขอบ และสีชื่อ-เบอร์ ให้ใกล้เคียงงานนี้จากชาร์ตสีแล้ว ส่วนลาย โลโก้ และสปอนเซอร์ของงานเดิมไม่ได้ติดมาด้วย เปลี่ยนได้ทุกอย่าง`,
+              `Started from job ${fromWork.job}: the printer and the body, band and lettering colours are set close to it, from the colour chart. Its print, logos and sponsors don't come along. Change anything.`,
+              `作品 ${fromWork.job} から開始：プリンターと地色・リブ・文字の色をカラーチャートから近い色で設定しました。元の柄・ロゴ・スポンサーは含まれません。すべて変更できます。`)}
+            {" "}<Link className="dlink" href="/works">{L("ดูงานอื่น", "Other jobs", "ほかの作品")}</Link>
+          </p>
+        </div>
+      )}
+      <div className="acard bd-stepbar" ref={stepBar}>
+        <ol className="bd-steps" aria-label={L("ขั้นตอน", "Steps", "ステップ")}>
+          {steps.map((x, i) => (
+            <li key={x.id}>
+              <button type="button" aria-current={i === at ? "step" : undefined} data-done={i < at ? "" : undefined} disabled={i > 0 && !printer}
+                data-warn={x.id === "roster" && roster.errors.length ? "" : undefined} onClick={() => go(x.id)}>
+                <span className="n">{i < at ? "✓" : i + 1}</span>{x.label}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      {now === "design" ? (
+        // the dressing room: the bib in 3D takes the page, each part's box round it; the box picked opens beside it
+        <div className="dz-grid">
+          <div className="dz-main">{stage}</div>
+          <div className="dz-side">
+            {panel}
+            <div className="acard dz-sum">
+              <Row k={L("เครื่องพิมพ์", "Printer", "プリンター")} v={printer ? <b>{printerById(printer).name}</b> : <button type="button" className="dlink" onClick={() => go("printer")}>{L("ยังไม่ได้เลือก", "Not chosen yet", "未選択")}</button>} />
+              <Row k={L("สินค้า", "Product", "商品")} v={<b>{product === "bib_r" ? "R-bib" : "N-bib"}</b>} />
+              {prices[product] !== undefined && <Row k={L("ราคาต่อตัว", "Price per piece", "単価")} v={<b>{baht(bd?.unitPrice ?? prices[product])}</b>} />}
+              <div className="bd-stepnav" style={{ marginTop: 12 }}>
+                <button type="button" className="abtn ghost" onClick={() => go("printer")}>← {steps[0].label}</button>
+                <button type="button" className="abtn solid" disabled={!printer} onClick={() => go("roster")}>{L("ถัดไป", "Next", "次へ")}: {steps[2].label} →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="ou-grid">
         <div>
-          <div className="acard">
-            <div className="eyebrow">{L("ออกแบบเอี๊ยมบนเว็บ", "Design your bibs", "Webでビブスをデザイン")}</div>
-            <h1 className="atitle" style={{ marginBottom: 4 }}>{L("เอี๊ยมของทีม", "Your team's bibs", "チームのビブス")}</h1>
-            <p className="asub" style={{ margin: 0 }}>
-              {L(
-                "เลือกสีจากชาร์ตสีของโรงงาน ใส่โลโก้และรายชื่อ — ระบบทำไฟล์งานแบบเดียวกับที่ทีมกราฟิกทำให้ ส่งเข้าผลิตได้ทันทีหลังชำระเงิน",
-                "Pick colours from the factory's colour chart, add your logo and names — the print files are made the same way our graphics team makes them, ready for production once you've paid.",
-                "工場のカラーチャートから色を選び、ロゴと名簿を入れるだけ。グラフィックチームと同じ形式の入稿データを自動で作成し、お支払い後すぐに制作に入れます。",
-              )}
-              {" · "}{L("มีไฟล์ Illustrator แล้ว? ", "Have Illustrator files? ", "Illustratorデータをお持ちの方は")}<Link className="dlink" href="/order/upload">{L("ส่งไฟล์ .zip", "send your .zip", ".zipで入稿")}</Link>
-            </p>
-          </div>
-
-          <VerifyEmailNotice lang={lang} />
-          {fromWork && (
-            <div className="acard bd-from" role="status">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={workPiece(fromWork, "A", "front")} alt="" />
-              <p>
-                {L(`เริ่มจากงาน ${fromWork.job}: ตั้งเครื่องพิมพ์ สีตัวเสื้อ สีขอบ และสีชื่อ-เบอร์ ให้ใกล้เคียงงานนี้จากชาร์ตสีแล้ว ส่วนลาย โลโก้ และสปอนเซอร์ของงานเดิมไม่ได้ติดมาด้วย เปลี่ยนได้ทุกอย่าง`,
-                  `Started from job ${fromWork.job}: the printer and the body, band and lettering colours are set close to it, from the colour chart. Its print, logos and sponsors don't come along. Change anything.`,
-                  `作品 ${fromWork.job} から開始：プリンターと地色・リブ・文字の色をカラーチャートから近い色で設定しました。元の柄・ロゴ・スポンサーは含まれません。すべて変更できます。`)}
-                {" "}<Link className="dlink" href="/works">{L("ดูงานอื่น", "Other jobs", "ほかの作品")}</Link>
-              </p>
-            </div>
-          )}
-          <div className="acard bd-stepbar" ref={stepBar}>
-            <ol className="bd-steps" aria-label={L("ขั้นตอน", "Steps", "ステップ")}>
-              {steps.map((x, i) => (
-                <li key={x.id}>
-                  <button type="button" aria-current={i === at ? "step" : undefined} data-done={i < at ? "" : undefined} disabled={i > 0 && !printer}
-                    data-warn={x.id === "roster" && roster.errors.length ? "" : undefined} onClick={() => go(x.id)}>
-                    <span className="n">{i < at ? "✓" : i + 1}</span>{x.label}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </div>
-
           {now === "printer" && (
             <div className="acard">
               <h2 className="ah2">{L("เครื่องพิมพ์", "Printer", "プリンター")}</h2>
@@ -547,214 +954,6 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
               </div>
             </div>
           )}
-
-          {now === "product" && (
-            <div className="acard">
-              <h2 className="ah2">{L("สินค้า", "Product", "商品")}</h2>
-              <div className="ou-products" role="radiogroup" aria-label={L("สินค้า", "Product", "商品")}>
-                {([["bib_n", "N-bib", L("ด้านเดียว", "Single-sided", "片面")], ["bib_r", "R-bib", L("2 ด้าน กลับด้านได้", "Reversible, 2 sides", "リバーシブル（両面）")]] as const).map(([id, name, sub]) => (
-                  <label key={id} className="ou-product" data-on={product === id ? "" : undefined}>
-                    <input type="radio" name="product" checked={product === id} onChange={() => setProduct(id)} />
-                    <b>{name}</b>
-                    <span className="dim">{sub}</span>
-                    {prices[id] !== undefined && <span className="price">{baht(prices[id])}{L("/ตัว", " / piece", "／枚")}</span>}
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {now === "team" && (
-            <div className="acard">
-              <h2 className="ah2">{L("ชื่อทีมและตัวอักษร", "Team name and lettering", "チーム名と書体")}</h2>
-              <label className="flabel" htmlFor="bd-team">{L("ชื่อทีม (พิมพ์ด้านหน้า)", "Team name (printed on the front)", "チーム名（前面にプリント）")}</label>
-              <input id="bd-team" className="ainput" value={team} maxLength={30} onChange={e => setTeam(e.target.value)} placeholder="SAGINUMA FC" />
-              <span className="flabel">{L("ฟอนต์ ชื่อ-เบอร์", "Font for names and numbers", "名前・番号の書体")}</span>
-              <div className="bd-fonts" role="radiogroup">
-                {FONTS.map(f => (
-                  <label key={f.id} className="ou-product" data-on={font === f.id ? "" : undefined}>
-                    <input type="radio" name="font" checked={font === f.id} onChange={() => setFont(f.id)} />
-                    <b style={{ fontFamily: `"${f.family}", sans-serif`, fontSize: 22 }}>{f.sample}</b>
-                    <span className="dim">{f.name}</span>
-                  </label>
-                ))}
-              </div>
-              <span className="flabel">{L("ฟอนต์ของทีมเอง (ถ้ามี)", "Your team's own font (optional)", "チーム独自のフォント（任意）")}</span>
-              <div className="bd-teamfont">
-                {teamFont && <span className="sample" style={{ fontFamily: `"${teamFont.family}", sans-serif` }}>10 ABC</span>}
-                <button type="button" className="abtn ghost" disabled={fontBusy} onClick={() => fontInput.current?.click()}>
-                  {fontBusy ? L("กำลังนำเข้า…", "Adding…", "読み込み中…") : teamFont ? L("เปลี่ยนฟอนต์", "Change font", "フォントを変更") : L("อัปโหลดฟอนต์ (.ttf .otf .woff)", "Upload a font (.ttf .otf .woff)", "フォントをアップロード（.ttf .otf .woff）")}
-                </button>
-                {teamFont && <button type="button" className="minibtn" onClick={() => setTeamFont(null)}>{L("ไม่ใช้", "Don't use it", "使わない")}</button>}
-              </div>
-              <input ref={fontInput} type="file" accept={TEAM_FONT_ACCEPT} hidden onChange={e => onFont(e.target.files?.[0])} />
-              {teamFont && (
-                <p className="dim" style={{ fontSize: 12.5, margin: "6px 0 0" }}>
-                  {teamFont.name} · {L(
-                    "ชื่อ เบอร์ และชื่อทีมใช้ฟอนต์นี้ ตัวอักษรที่ฟอนต์นี้ไม่มี (เช่น ภาษาไทย) ใช้ฟอนต์ที่เลือกด้านบนแทน",
-                    "names, numbers and the team name are set in it; any letter it lacks (Thai, say) comes from the font picked above",
-                    "名前・番号・チーム名はこのフォントで作成します。含まれない文字（タイ文字など）は上で選んだ書体になります",
-                  )}
-                </p>
-              )}
-              {fontErr && <p className="ou-warn">⚠ {fontErr}</p>}
-              <span className="flabel">{L("พิมพ์อะไรบ้าง และขนาด", "What's printed, and how big", "プリント内容とサイズ")}</span>
-              <div className="bd-sizes">
-                {SHOW.map(k => {
-                  const name = {
-                    frontNumber: L("เบอร์ด้านหน้า", "Front number", "前面の番号"),
-                    frontLogo: L("โลโก้ด้านหน้า", "Front logo", "前面のロゴ"),
-                    frontTeam: L("ชื่อทีมด้านหน้า", "Team name on the front", "前面のチーム名"),
-                    backName: L("ชื่อด้านหลัง", "Name on the back", "背面の名前"),
-                    backNumber: L("เบอร์ด้านหลัง", "Back number", "背番号"),
-                  }[k];
-                  const z = k === "frontLogo" ? null : TEXT_SIZE[k], g = z ? textScale[z.item] ?? 1 : 1;
-                  const mm = (v: number) => L(`${v} มม.`, `${v} mm`, `${v}mm`);
-                  return (
-                    <div key={k} className="bd-size" data-off={show[k] ? undefined : ""}>
-                      <label><input type="checkbox" checked={show[k]} onChange={e => setShow(s => ({ ...s, [k]: e.target.checked }))} /> {name}</label>
-                      {z ? (
-                        <>
-                          <input type="range" min={z.min} max={z.max} step={0.05} value={g} disabled={!show[k]}
-                            aria-label={L(`ขนาด${name}`, `${name} size`, `${name}のサイズ`)} aria-valuetext={mm(Math.round(z.mm * g))}
-                            onChange={e => scaleText(z.item, Math.round(Number(e.target.value) * 100) / 100)} />
-                          <span className="bd-size-mm">
-                            <MmInput value={Math.round(z.mm * g)} min={Math.ceil(z.mm * z.min)} max={Math.floor(z.mm * z.max)} disabled={!show[k]}
-                              label={L(`ความสูง${name} (มม.)`, `${name} height (mm)`, `${name}の高さ（mm）`)} unit={L("มม.", "mm", "mm")}
-                              onCommit={v => scaleText(z.item, v / z.mm)} />
-                            {g !== 1 && <button type="button" className="dlink" disabled={!show[k]} onClick={() => scaleText(z.item, 1)}>{L("ขนาดปกติ", "Usual size", "標準サイズ")}</button>}
-                          </span>
-                        </>
-                      ) : <><span /><span className="bd-size-mm dim">{L("85 มม.", "85 mm", "85mm")}</span></>}
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="dim" style={{ fontSize: 12.5, margin: "6px 0 0" }}>
-                {L("ความสูงของตัวอักษรบนไซส์ M ไซส์อื่นย่อ-ขยายตามตัวเสื้อ ชื่อหรือเบอร์ที่ยาวจะเล็กลงเองให้พอดีกับเสื้อ",
-                  "Letter heights on an M bib; other sizes scale with the bib. A long name or number is made smaller to fit.",
-                  "Mサイズでの文字の高さです。他のサイズは身頃に合わせて拡大・縮小します。長い名前や番号は収まるよう小さくなります。")}
-              </p>
-              {show.frontNumber && (
-                <>
-                  <span className="flabel">{L("ตำแหน่งเบอร์ด้านหน้า", "Front number position", "前面の番号の位置")}</span>
-                  <div className="bd-seg" role="radiogroup" aria-label={L("ตำแหน่งเบอร์ด้านหน้า", "Front number position", "前面の番号の位置")}>
-                    {([["left", L("ซ้าย", "Left", "左")], ["center", L("กลาง", "Middle", "中央")], ["right", L("ขวา", "Right", "右")]] as const).map(([pos, label]) => (
-                      <button key={pos} type="button" role="radio" aria-checked={numberPos === pos} onClick={() => placeNumber(pos)}>{label}</button>
-                    ))}
-                  </div>
-                </>
-              )}
-              <h3 className="bd-h3">{L("สีชื่อ-เบอร์", "Name and number colour", "名前・番号の色")}</h3>
-              {sourceLine}
-              {used.map((s, i) => (
-                <InkFields key={i} L={L} side={s} onChange={v => setSide(i as 0 | 1, v)}
-                  title={product === "bib_r" ? (i === 0 ? L("ด้าน A", "Side A", "A面") : L("ด้าน B", "Side B", "B面")) : undefined} />
-              ))}
-            </div>
-          )}
-
-          {now === "logo" && (
-            <div className="acard">
-              <h2 className="ah2">{L("โลโก้ทีม", "Team logo", "チームロゴ")}</h2>
-              <div className="bd-logo">
-                <div className="pic">{logo ? <img src={logo.data} alt="" /> : <span className="dim">{L("ยังไม่มีโลโก้", "No logo yet", "ロゴ未設定")}</span>}</div>
-                <div style={{ display: "grid", gap: 8, justifyItems: "start" }}>
-                  <button type="button" className="abtn ghost" disabled={logoBusy} onClick={() => logoInput.current?.click()}>
-                    {logoBusy ? L("กำลังนำเข้า…", "Adding…", "読み込み中…") : logo ? L("เปลี่ยนโลโก้", "Change logo", "ロゴを変更") : L("เลือกไฟล์โลโก้", "Choose a logo file", "ロゴファイルを選択")}
-                  </button>
-                  {logo && <button type="button" className="minibtn" onClick={() => setLogo(null)}>{L("ไม่ใส่โลโก้", "No logo", "ロゴなし")}</button>}
-                  <span className="dim" style={{ fontSize: 12.5 }}>{L("PNG พื้นใสดีที่สุด · JPG พื้นขาวจะลบพื้นให้ · ไม่เกิน 8MB", "A PNG with a clear background works best · a white JPG background is removed · up to 8 MB", "背景が透明なPNGがおすすめ · JPGの白背景は自動で除去 · 最大8MB")}</span>
-                </div>
-              </div>
-              <input ref={logoInput} type="file" accept={LOGO_ACCEPT} hidden onChange={e => onLogo(e.target.files?.[0])} />
-              {logo && (() => {
-                // how sharp it prints where it prints biggest (the largest size on the list)
-                // under a middle number the logo prints bigger (the API's LAYOUT.front.stack)
-                const q = logoDpi(logo.w, logo.h, roster.rows.map(r => r.size), logoCenter && numberCenter && show.frontNumber ? { h: 170, maxW: 260 } : undefined);
-                const tone = q.dpi >= 250 ? "ok" : q.dpi >= 150 ? "soft" : "bad";
-                return (
-                  <p className={tone === "bad" ? "ou-warn" : "dim"} style={{ fontSize: 13, margin: "10px 0 0" }}>
-                    {tone === "ok" ? "✓ " : "⚠ "}
-                    {L(
-                      `${logo.w}×${logo.h} px · พิมพ์สูง ${q.mm} มม. (ไซส์ ${q.size}) ≈ ${q.dpi} dpi`,
-                      `${logo.w}×${logo.h} px · printed ${q.mm} mm tall (size ${q.size}) ≈ ${q.dpi} dpi`,
-                      `${logo.w}×${logo.h} px · 印刷時の高さ ${q.mm}mm（${q.size}サイズ）≈ ${q.dpi} dpi`,
-                    )}
-                    {logo.svg ? L(" · SVG คมทุกขนาด", " · SVG, sharp at any size", " · SVGはどのサイズでも鮮明") : ""}
-                    {tone === "soft" && L(" — ใช้ได้ แต่ถ้ามีไฟล์ใหญ่กว่านี้จะคมกว่า", " — fine, but a bigger file would print sharper", " — 使用できますが、より大きいファイルの方が鮮明です")}
-                    {tone === "bad" && L(" — ภาพจะแตกตอนพิมพ์ ใช้ไฟล์ที่ใหญ่กว่านี้หรือ SVG", " — this will print blurry; use a bigger file or an SVG", " — 印刷すると粗くなります。より大きいファイルかSVGをお使いください")}
-                  </p>
-                );
-              })()}
-              {logoErr && <p className="ou-warn">⚠ {logoErr}</p>}
-              {show.frontLogo && (
-                <>
-                  <span className="flabel">{L("ตำแหน่งโลโก้ (มองจากด้านหน้า)", "Logo position (looking at the front)", "ロゴの位置（正面から見て）")}</span>
-                  <div className="bd-seg" role="radiogroup" aria-label={L("ตำแหน่งโลโก้", "Logo position", "ロゴの位置")}>
-                    {([["left", L("ซ้าย", "Left", "左")], ["center", L("กลาง", "Middle", "中央")], ["right", L("ขวา", "Right", "右")]] as const).map(([pos, label]) => (
-                      <button key={pos} type="button" role="radio" aria-checked={logoPos === pos} onClick={() => placeLogo(pos)}>{label}</button>
-                    ))}
-                  </div>
-                  {show.frontNumber && !numberCenter && <span className="dim" style={{ fontSize: 12.5, marginLeft: 10 }}>{logoCenter
-                    ? (numberRight
-                      ? L("เบอร์ด้านหน้าอยู่ทางขวา และเล็กลงถ้าที่ไม่พอ — เบอร์ \"กลาง\" ได้เบอร์ใหญ่กว่า", "the front number is on the right, smaller if it doesn't fit — a \"Middle\" number stays full size", "前面の番号は右側に入り、入らない場合は小さくなります。「中央」の番号なら大きいままです")
-                      : L("เบอร์ด้านหน้าอยู่ทางซ้าย และเล็กลงถ้าที่ไม่พอ — เบอร์ \"กลาง\" ได้เบอร์ใหญ่กว่า", "the front number is on the left, smaller if it doesn't fit — a \"Middle\" number stays full size", "前面の番号は左側に入り、入らない場合は小さくなります。「中央」の番号なら大きいままです"))
-                    : L("เบอร์ด้านหน้าจะอยู่อีกฝั่ง", "the front number goes on the other side", "前面の番号は反対側に入ります")}</span>}
-                  {show.frontNumber && numberCenter && logoCenter && <span className="dim" style={{ fontSize: 12.5, marginLeft: 10 }}>{L("ชื่อทีมอยู่เหนือเบอร์ โลโก้อยู่ใต้เบอร์และใหญ่ขึ้น (สูงสุด 170 มม. เล็กลงถ้าชนสปอนเซอร์)", "the team name goes above the number, the logo under it, bigger (up to 170 mm; smaller to clear the sponsors)", "チーム名は番号の上、ロゴは番号の下に大きく入ります（最大170mm、スポンサーに重なる場合は小さく）")}</span>}
-                </>
-              )}
-            </div>
-          )}
-
-          {now === "sponsors" && (
-            <div className="acard">
-              <h2 className="ah2">{L("โลโก้สปอนเซอร์", "Sponsor logos", "スポンサーロゴ")}</h2>
-              <p className="asub">{L(
-                "พิมพ์สีตามไฟล์ ใส่ได้ทุกช่องหรือบางช่อง ขนาดเป็นของไซส์ M (ไซส์อื่นย่อขยายตาม)",
-                "Printed in the file's own colours; fill any of the slots. Sizes are for size M (other sizes scale)",
-                "ファイルの色のまま印刷。どの枠にも入れられます。サイズはMサイズ基準（他のサイズは比例）",
-              )}</p>
-              {([
-                { title: L("ด้านหน้า มุมล่าง (มองจากด้านหน้า)", "Front, bottom corners (looking at the front)", "前面・下の角（正面から見て）"), box: { h: 80, maxW: 170 },
-                  slots: [["left", L("ซ้ายล่าง", "Bottom left", "左下")], ["right", L("ขวาล่าง", "Bottom right", "右下")]] },
-                { title: L("ด้านหลัง ใต้เบอร์ (มองจากด้านหลัง)", "Back, under the number (looking at the back)", "背面・番号の下（背中側から見て）"), box: { h: 65, maxW: 130 },
-                  slots: [["backLeft", L("ซ้าย", "Left", "左")], ["backCenter", L("กลาง", "Middle", "中央")], ["backRight", L("ขวา", "Right", "右")]] },
-              ] as { title: string; box: { h: number; maxW: number }; slots: [SponsorSlot, string][] }[]).map(row => (
-                <div key={row.title} className="bd-sponsor-row">
-                  <span className="flabel">{row.title} · {L("ไม่เกิน", "up to", "最大")} {row.box.maxW}×{row.box.h} {L("มม.", "mm", "mm")}</span>
-                  <div className="bd-sponsors" data-n={row.slots.length}>
-                    {row.slots.map(([slot, name]) => {
-                      const s = sponsors[slot];
-                      const q = s && logoDpi(s.w, s.h, roster.rows.map(r => r.size), row.box);
-                      return (
-                        <div key={slot} className="bd-slot">
-                          <div className="pic">{s ? <img src={s.data} alt="" /> : <span className="dim">{L("ไม่มี", "None", "なし")}</span>}</div>
-                          <strong>{name}</strong>
-                          <div className="acts">
-                            <button type="button" className="minibtn" disabled={!!sponsorBusy} onClick={() => { sponsorSlot.current = slot; sponsorInput.current?.click(); }}>
-                              {sponsorBusy === slot ? L("กำลังนำเข้า…", "Adding…", "読み込み中…") : s ? L("เปลี่ยน", "Change", "変更") : L("เลือกไฟล์", "Choose", "選択")}
-                            </button>
-                            {s && <button type="button" className="minibtn" onClick={() => setSponsors(v => { const n = { ...v }; delete n[slot]; return n; })}>{L("เอาออก", "Remove", "削除")}</button>}
-                          </div>
-                          {q && <span className={q.dpi < 150 ? "ou-warn" : "dim"} style={{ fontSize: 11.5 }}>
-                            {q.dpi >= 250 ? "✓ " : "⚠ "}{q.dpi} dpi{q.dpi < 150 ? L(" — ภาพจะแตก", " — blurry", " — 粗い") : ""}
-                          </span>}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-              <input ref={sponsorInput} type="file" accept={LOGO_ACCEPT} hidden onChange={e => onSponsor(e.target.files?.[0])} />
-              {sponsorErr && <p className="ou-warn">⚠ {sponsorErr}</p>}
-            </div>
-          )}
-
-          {used.map((s, i) => now === (i ? "sideB" : "sideA") && (
-            <SideCard key={i} L={L} title={product === "bib_r" ? (i === 0 ? L("ด้าน A (ด้านหลัก)", "Side A (main side)", "A面（メイン）") : L("ด้าน B (ด้านกลับ)", "Side B (reverse)", "B面（裏面）")) : L("สีและลาย", "Colours and pattern", "色と柄")}
-              side={s} onChange={v => setSide(i as 0 | 1, v)} source={sourceLine} onInk={() => go("team")} />
-          ))}
 
           {now === "roster" && (
             <div className="acard">
@@ -842,7 +1041,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
             <span className="dim">{L(`ขั้นที่ ${at + 1} จาก ${steps.length}`, `Step ${at + 1} of ${steps.length}`, `ステップ ${at + 1}／${steps.length}`)}</span>
             {next
               ? <button type="button" className="abtn solid" disabled={!printer} onClick={() => go(next.id)}>{L("ถัดไป", "Next", "次へ")}: {next.label} →</button>
-              : <button type="button" className="abtn solid" disabled={busy || !printer || !bd || !!roster.errors.length || (!toAgent && !addrId) || !user.isVerified} onClick={() => submit()}>
+              : <button type="button" className="abtn solid" disabled={!canOrder} onClick={() => submit()}>
                   {busy ? L("กำลังสร้างออเดอร์…", "Placing the order…", "注文を作成中…") : L("สั่งผลิต", "Place the order", "注文する")}
                 </button>}
           </div>
@@ -888,10 +1087,8 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
                       {v === "front" ? L("ด้านหน้า", "Front", "前") : v === "side" ? L("ด้านข้าง", "Side", "横") : L("ด้านหลัง", "Back", "後ろ")}
                     </button>
                   ))}
-                  {product === "bib_r" && (["A", "B"] as const).map((x, i) => (
-                    <button key={x} type="button" className={i === 0 ? "gap" : undefined} aria-pressed={at3d === i} onClick={() => setSide3d(i as 0 | 1)}>
-                      {L(`ด้าน ${x}`, `Side ${x}`, `${x}面`)}
-                    </button>
+                  {product === "bib_r" && [0, 1].map(i => (
+                    <button key={i} type="button" className={i === 0 ? "gap" : undefined} aria-pressed={at3d === i} onClick={() => setSide3d(i as 0 | 1)}>{sideName(i)}</button>
                   ))}
                 </div>
               </div>
@@ -930,7 +1127,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
             </>
           )}
           {err && <p className="ou-warn" role="alert">⚠ {err}</p>}
-          <button className="abtn solid block" style={{ marginTop: 16 }} disabled={busy || !printer || !bd || !!roster.errors.length || (!toAgent && !addrId) || !user.isVerified} onClick={() => submit()}>
+          <button className="abtn solid block" style={{ marginTop: 16 }} disabled={!canOrder} onClick={() => submit()}>
             {busy ? L("กำลังสร้างออเดอร์และไฟล์งาน…", "Placing the order and making the files…", "注文と入稿データを作成中…") : L("สั่งผลิต", "Place the order", "注文する")}
           </button>
           <p className="dim" style={{ marginTop: 10 }}>
@@ -938,6 +1135,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
           </p>
         </div>
       </div>
+      )}
       <ColorApproval open={approving} onBack={closeApproval} onConfirm={() => submit(true)}
         labels={{
           title: L("ยืนยันสีก่อนสั่งผลิต", "Approve the colours", "色の最終確認"),
@@ -985,26 +1183,27 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
           }} />
       )}
     </PaletteSource.Provider>,
+    false,
+    now !== "design",
   );
 }
 
-function SideCard({ L, title, side, onChange, source, onInk }: { L: ReturnType<typeof tri>; title: string; side: Side; onChange: (s: Side) => void; source?: React.ReactNode; onInk: () => void }) {
+/** a side's body colour and pattern (a part of the bib in the designer) */
+function BodyFields({ L, side, onChange, source, onInk }: { L: ReturnType<typeof tri>; side: Side; onChange: (s: Side) => void; source?: React.ReactNode; onInk: () => void }) {
   const set = (p: Partial<Side>) => onChange({ ...side, ...p });
-  const setRib = (z: keyof Side["rib"], c: string) => onChange({ ...side, rib: { ...side.rib, [z]: c } });
   // a name / number colour that melts into the body or the pattern (blue on blue stripes)
   const clash = inkClashes(inkLook(side));
   const previews = usePatternPreviews(true);
   const fromJob = side.pattern === "library" ? previews?.library?.find(e => e.id === side.library?.id) : undefined;
   return (
-    <div className="acard">
-      <h2 className="ah2">{title}</h2>
+    <>
       {source}
       <div className="bd-pickers">
         <SwatchPicker label={L("สีพื้น", "Body colour", "地色")} value={side.body} onChange={c => set({ body: c })} />
         <div className="bd-inknow">
           <span className="flabel" style={{ margin: 0 }}>{L("สีชื่อ-เบอร์", "Name and number colour", "名前・番号の色")}</span>
           <span><i style={{ background: side.ink }} />{side.outline && <i style={{ background: side.inkOutline }} />}</span>
-          <button type="button" className="dlink" onClick={onInk}>{L("เปลี่ยนที่ขั้นชื่อทีมและฟอนต์", "Change it under Team name and font", "「チーム名と書体」で変更")}</button>
+          <button type="button" className="dlink" onClick={onInk}>{L("เปลี่ยนสีชื่อ-เบอร์", "Change it", "変更する")}</button>
         </div>
       </div>
       <span className="flabel">{L("ลาย", "Pattern", "柄")}</span>
@@ -1051,6 +1250,17 @@ function SideCard({ L, title, side, onChange, source, onInk }: { L: ReturnType<t
           {" "}<button type="button" className="dlink" onClick={onInk}>{L("แก้สีชื่อ-เบอร์", "Change the colour", "色を変更")}</button>
         </p>
       )}
+    </>
+  );
+}
+
+/** a side's rib bands: neck, armholes, hem (a part of the bib in the designer) */
+function BandFields({ L, side, onChange, source }: { L: ReturnType<typeof tri>; side: Side; onChange: (s: Side) => void; source?: React.ReactNode }) {
+  const set = (p: Partial<Side>) => onChange({ ...side, ...p });
+  const setRib = (z: keyof Side["rib"], c: string) => onChange({ ...side, rib: { ...side.rib, [z]: c } });
+  return (
+    <>
+      {source}
       <label className="bd-toggle"><input type="checkbox" checked={side.ribs} onChange={e => set({ ribs: e.target.checked })} /> {L("แถบกุ้น คอ · วงแขน · ชายล่าง", "Rib bands: neck · armholes · hem", "リブ：衿・袖ぐり・裾")}</label>
       {side.ribs && (
         <div className="bd-pickers three">
@@ -1059,7 +1269,7 @@ function SideCard({ L, title, side, onChange, source, onInk }: { L: ReturnType<t
           <SwatchPicker label={L("ชายล่าง", "Hem", "裾")} value={side.rib.hem} onChange={c => setRib("hem", c)} />
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -1138,11 +1348,11 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
   );
 }
 
-/** the designer's steps, in order (sideB on an R-bib only) */
-type StepId = "printer" | "product" | "team" | "logo" | "sponsors" | "sideA" | "sideB" | "roster" | "delivery";
+/** the designer's steps, in order: the printer, dressing the bib, the list, the delivery */
+type StepId = "printer" | "design" | "roster" | "delivery";
 
 /** the designer as it was left, kept for this tab (sessionStorage) so a reload doesn't start over */
-const DRAFT_KEY = "axiom.bib-draft", DRAFT_V = 1;
+const DRAFT_KEY = "axiom.bib-draft", DRAFT_V = 2;
 type Draft = {
   v: number; from: string | null; step: StepId; printer: PrinterId | null; product: Product; team: string; font: FontId;
   teamFont: { url: string; name: string; family: string } | null; show: Show; textScale: Partial<Record<TextItem, number>>;
