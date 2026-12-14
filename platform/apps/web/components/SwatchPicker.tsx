@@ -54,12 +54,20 @@ declare global {
  */
 export const PaletteSource = createContext<string>(DTP_PALETTE);
 
+/**
+ * Whether the pages show a swatch's MASTER colour (m) and its printed-fabric photo (p). The
+ * charts keep both; the factory chose (2026-12-14) to show only the SHOW SCREEN colour.
+ */
+const SHOW_MASTER_AND_FABRIC = false;
+
 /** printers' own charts (JSON), fetched once each */
 const charts = new Map<string, Promise<Swatch[]>>();
 function loadChart(src: string): Promise<Swatch[]> {
   let p = charts.get(src);
   if (!p) {
-    p = fetch(src).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+    p = fetch(src)
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((pal: Swatch[]) => (SHOW_MASTER_AND_FABRIC ? pal : pal.map(({ m: _m, p: _p, ...s }) => s)));
     p.catch(() => charts.delete(src));
     charts.set(src, p);
   }
