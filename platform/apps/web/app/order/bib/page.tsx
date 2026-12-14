@@ -267,6 +267,29 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
     saveDraft({ v: DRAFT_V, from: from ?? null, step, printer, product, team, font, teamFont, show, textScale, logoPos, numberPos, sides, logo, sponsors, rosterText, run, delivery, note });
   }, [restored, from, step, printer, product, team, font, teamFont, show, textScale, logoPos, numberPos, sides, logo, sponsors, rosterText, run, delivery, note]);
   const stepBar = useRef<HTMLDivElement>(null);
+  // the dressing room: the panels float over the 3D scene; what they cover of it (px from its top and
+  // right) frames the shot and keeps the part boxes clear. Nothing on a narrow screen: there they stack
+  const play = useRef<HTMLDivElement>(null), playTop = useRef<HTMLDivElement>(null), playSide = useRef<HTMLDivElement>(null);
+  const [cover, setCover] = useState({ top: 0, right: 0, h: 0 });
+  useEffect(() => {
+    const el = play.current, top = playTop.current, side = playSide.current;
+    if (!el || !top || !side) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      const floats = getComputedStyle(side).position === "absolute";
+      // the scene fills the window below where it starts (the site's header above it)
+      const h = floats ? Math.max(520, Math.round(window.innerHeight - (r.top + window.scrollY) - 14)) : 0;
+      const next = floats
+        ? { top: Math.round(top.getBoundingClientRect().bottom - r.top), right: Math.round(r.right - side.getBoundingClientRect().left), h }
+        : { top: 0, right: 0, h };
+      setCover(c => (c.top === next.top && c.right === next.right && c.h === next.h ? c : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    [el, top, side].forEach(x => ro.observe(x));
+    window.addEventListener("resize", measure);
+    return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
+  });
   const go = (id: StepId) => {
     setStep(id);
     // back up to the bar when the step's top would open out of sight (Next sits at the bottom of a long step)
@@ -831,18 +854,18 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
       </div>
     </div>
   );
+  const sizeTabs = (!show3d || no3d) && sheet && sheet.sizes.length > 1 && (
+    <div className="bd-tabs" role="tablist" aria-label={L("ไซส์", "Size", "サイズ")}>
+      {sheet.sizes.map(z => <button key={z} type="button" role="tab" aria-selected={sheet.size === z} onClick={() => setSheetSize(z)}>{sizeName(z)}</button>)}
+    </div>
+  );
   const stage = (
     <>
-      {(!show3d || no3d) && sheet && sheet.sizes.length > 1 && (
-        <div className="bd-tabs" role="tablist" aria-label={L("ไซส์", "Size", "サイズ")}>
-          {sheet.sizes.map(z => <button key={z} type="button" role="tab" aria-selected={sheet.size === z} onClick={() => setSheetSize(z)}>{sizeName(z)}</button>)}
-        </div>
-      )}
       <div className="dz-stage" data-busy={drawing || !pieces ? "" : undefined}>
         {show3d && !no3d ? (
           <>
-            <LockerScene ref={scene3d} kit={BIB_KIT} look={look3d} view={face} close printMap={pieces?.map ?? KIT_MAP} onPick={onPick3d} onFail={() => setNo3d(true)} />
-            <BibCallouts scene={scene3d} items={callouts} active={part} onPick={id => choosePart(id as PartId)} label={L("ส่วนต่างๆ ของเอี๊ยม", "Parts of the bib", "ビブスのパーツ")} />
+            <LockerScene ref={scene3d} kit={BIB_KIT} look={look3d} view={face} close printMap={pieces?.map ?? KIT_MAP} onPick={onPick3d} insetRight={cover.right} onFail={() => setNo3d(true)} />
+            <BibCallouts scene={scene3d} items={callouts} active={part} onPick={id => choosePart(id as PartId)} inset={cover} label={L("ส่วนต่างๆ ของเอี๊ยม", "Parts of the bib", "ビブスのパーツ")} />
           </>
         ) : (
           <a className="dz-sheet" data-busy={drawing ? "" : undefined} href={sheet?.url} target="_blank" rel="noreferrer" aria-label={L("เปิดใบสั่งงานเต็มจอ", "Open the order sheet full size", "オーダーシートを拡大表示")}>
@@ -861,14 +884,34 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
           {!no3d && <button type="button" className="gap" aria-pressed={!show3d} onClick={() => setShow3d(v => !v)}>{L("ใบสั่งงาน", "Order sheet", "オーダーシート")}</button>}
         </div>
       </div>
+    </>
+  );
+  const stageNotes = (
+    <>
       {sheetErr && <p className="ou-warn">⚠ {sheetErr}</p>}
-      <p className="dim" style={{ fontSize: 12.5, marginTop: 6 }}>{L("ลายบนตัวเสื้อวาดจากไฟล์งานจริง สีบนจออาจต่างจากของจริงเล็กน้อย", "The print on the bib is drawn from the real print files; colours on screen may differ slightly", "ビブの柄は実際の入稿データから描いています（画面の色は実物と多少異なります）")}</p>
+      <p className="dim dz-note">{L("ลายบนตัวเสื้อวาดจากไฟล์งานจริง สีบนจออาจต่างจากของจริงเล็กน้อย", "The print on the bib is drawn from the real print files; colours on screen may differ slightly", "ビブの柄は実際の入稿データから描いています（画面の色は実物と多少異なります）")}</p>
     </>
   );
 
+  const stepNav = (
+    <div className="acard bd-stepbar" ref={stepBar}>
+      <ol className="bd-steps" aria-label={L("ขั้นตอน", "Steps", "ステップ")}>
+        {steps.map((x, i) => (
+          <li key={x.id}>
+            <button type="button" aria-current={i === at ? "step" : undefined} data-done={i < at ? "" : undefined} disabled={i > 0 && !printer}
+              data-warn={x.id === "roster" && roster.errors.length ? "" : undefined} onClick={() => go(x.id)}>
+              <span className="n">{i < at ? "✓" : i + 1}</span>{x.label}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+  const backLink = <Link href="/account" className="asub dz-home">{L("← กลับไปบัญชีของฉัน", "← Back to my account", "← マイアカウントへ戻る")}</Link>;
+
   return shell(
     <PaletteSource.Provider value={paletteOf(printer)}>
-      <Link href="/account" className="asub" style={{ display: "inline-block", marginBottom: 12 }}>{L("← กลับไปบัญชีของฉัน", "← Back to my account", "← マイアカウントへ戻る")}</Link>
+      {now !== "design" && <div style={{ marginBottom: 12 }}>{backLink}</div>}
       {now !== "design" && (
         <div className="acard">
           <div className="eyebrow">{L("ออกแบบเอี๊ยมบนเว็บ", "Design your bibs", "Webでビブスをデザイン")}</div>
@@ -897,33 +940,28 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
           </p>
         </div>
       )}
-      <div className="acard bd-stepbar" ref={stepBar}>
-        <ol className="bd-steps" aria-label={L("ขั้นตอน", "Steps", "ステップ")}>
-          {steps.map((x, i) => (
-            <li key={x.id}>
-              <button type="button" aria-current={i === at ? "step" : undefined} data-done={i < at ? "" : undefined} disabled={i > 0 && !printer}
-                data-warn={x.id === "roster" && roster.errors.length ? "" : undefined} onClick={() => go(x.id)}>
-                <span className="n">{i < at ? "✓" : i + 1}</span>{x.label}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </div>
+      {now !== "design" && stepNav}
 
       {now === "design" ? (
         // the dressing room: the bib in 3D takes the page, each part's box round it; the box picked opens beside it
-        <div className="dz-grid">
-          <div className="dz-main">{stage}</div>
-          <div className="dz-side">
+        <div className="dz-play" ref={play} style={{ "--dz-t": `${cover.top}px`, "--dz-r": `${cover.right}px`, ...(cover.h ? { height: cover.h } : {}) } as React.CSSProperties}>
+          {stage}
+          <div className="dz-top" ref={playTop}>
+            {backLink}
+            {stepNav}
+            {sizeTabs}
+          </div>
+          <div className="dz-side" ref={playSide}>
             {panel}
             <div className="acard dz-sum">
               <Row k={L("เครื่องพิมพ์", "Printer", "プリンター")} v={printer ? <b>{printerById(printer).name}</b> : <button type="button" className="dlink" onClick={() => go("printer")}>{L("ยังไม่ได้เลือก", "Not chosen yet", "未選択")}</button>} />
               <Row k={L("สินค้า", "Product", "商品")} v={<b>{product === "bib_r" ? "R-bib" : "N-bib"}</b>} />
               {prices[product] !== undefined && <Row k={L("ราคาต่อตัว", "Price per piece", "単価")} v={<b>{baht(bd?.unitPrice ?? prices[product])}</b>} />}
-              <div className="bd-stepnav" style={{ marginTop: 12 }}>
+              <div className="bd-stepnav dz-nav">
                 <button type="button" className="abtn ghost" onClick={() => go("printer")}>← {steps[0].label}</button>
                 <button type="button" className="abtn solid" disabled={!printer} onClick={() => go("roster")}>{L("ถัดไป", "Next", "次へ")}: {steps[2].label} →</button>
               </div>
+              {stageNotes}
             </div>
           </div>
         </div>

@@ -26,16 +26,20 @@ const GAP = 8, EDGE = 12, FOOT = 56; // between boxes, from the scene's sides, t
  * height of its spot where there's room, a line from the box to the spot. The boxes follow the bib
  * as it turns (every frame, straight onto the DOM); a part on the side turned away is hidden.
  */
-export default function BibCallouts({ scene, items, active, onPick, label }: {
+export default function BibCallouts({ scene, items, active, onPick, label, inset }: {
   scene: React.RefObject<LockerHandle>;
   items: Callout[];
   active: string | null;
   onPick: (id: string) => void;
   label: string;
+  /** px of the scene covered by panels over it (at the top, on the right): the boxes keep clear */
+  inset?: { top?: number; right?: number };
 }) {
   const host = useRef<HTMLDivElement>(null);
   const list = useRef(items);
   list.current = items;
+  const insetRef = useRef(inset);
+  insetRef.current = inset;
 
   useEffect(() => {
     let raf = 0;
@@ -43,7 +47,8 @@ export default function BibCallouts({ scene, items, active, onPick, label }: {
       raf = requestAnimationFrame(tick);
       const el = host.current, s = scene.current;
       if (!el || !s || document.hidden) return;
-      const W = el.clientWidth, H = el.clientHeight;
+      const top = EDGE + (insetRef.current?.top ?? 0), right = insetRef.current?.right ?? 0;
+      const W = el.clientWidth - right, H = el.clientHeight;
       const dots = W < DOTS_BELOW;
       el.toggleAttribute("data-dots", dots);
       const all = list.current;
@@ -74,12 +79,12 @@ export default function BibCallouts({ scene, items, active, onPick, label }: {
         const tops: number[] = [];
         // each box level with its spot, pushed down past the one above, then back up off the bottom
         col.forEach((c, k) => {
-          const want = Math.min(Math.max(c.y - c.h / 2, EDGE), H - FOOT - c.h);
+          const want = Math.min(Math.max(c.y - c.h / 2, top), H - FOOT - c.h);
           tops[k] = k ? Math.max(want, tops[k - 1] + col[k - 1].h + GAP) : want;
         });
         for (let k = col.length - 1; k >= 0; k--) {
           const limit = k === col.length - 1 ? H - FOOT - col[k].h : tops[k + 1] - GAP - col[k].h;
-          tops[k] = Math.max(EDGE, Math.min(tops[k], limit));
+          tops[k] = Math.max(top, Math.min(tops[k], limit));
         }
         col.forEach((c, k) => {
           const w = c.box.offsetWidth;

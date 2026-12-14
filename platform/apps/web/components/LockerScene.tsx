@@ -63,15 +63,20 @@ function unq(a: any): number {
  * print on the draped model through its flat-pattern coordinates (_rest); a tap (not a drag) on the
  * garment calls `onPick` with the part under it.
  */
-const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view: LockerView; mannequin?: boolean; close?: boolean; printMap?: PrintMap; onPick?: (p: GarmentPick) => void; onFail: () => void }>(
-  function LockerScene({ kit, look, view, mannequin = false, close = false, printMap, onPick, onFail }, ref) {
+/**
+ * `insetRight`: px of the scene covered on the right (a panel over it): the shot is framed on the
+ * part left showing, the shirt in its middle
+ */
+const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view: LockerView; mannequin?: boolean; close?: boolean; printMap?: PrintMap; onPick?: (p: GarmentPick) => void; insetRight?: number; onFail: () => void }>(
+  function LockerScene({ kit, look, view, mannequin = false, close = false, printMap, onPick, insetRight = 0, onFail }, ref) {
     const mount = useRef<HTMLDivElement>(null);
     const lookRef = useRef(look);
     const viewRef = useRef(view);
     const failRef = useRef(onFail);
     const mapRef = useRef(printMap);
     const pickRef = useRef(onPick);
-    const api = useRef<{ setLook(l: JerseyLook): void; capture: LockerHandle["capture"]; project: LockerHandle["project"]; resetOrbit(): void } | null>(null);
+    const insetRef = useRef(insetRight);
+    const api = useRef<{ setLook(l: JerseyLook): void; capture: LockerHandle["capture"]; project: LockerHandle["project"]; resetOrbit(): void; fit(): void } | null>(null);
     lookRef.current = look;
     failRef.current = onFail;
     mapRef.current = printMap;
@@ -83,6 +88,7 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
     }), []);
     useEffect(() => { api.current?.setLook(look); }, [look]);
     useEffect(() => { viewRef.current = view; api.current?.resetOrbit(); }, [view]);
+    useEffect(() => { insetRef.current = insetRight; api.current?.fit(); }, [insetRight]);
 
     useEffect(() => {
       if (!hasWebGL()) { failRef.current(); return; }
@@ -303,20 +309,32 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
         let orbitTo: any = null;
         const resetOrbit = () => { orbitTo = HOME.clone(); };
 
+        // the camera framed on the scene's width less the inset: a wider view, its right part cut off
+        const aim = (w: number, h: number) => {
+          const r = insetRef.current;
+          if (r > 0 && w > r * 1.6) {
+            camera.aspect = (w + r) / h;
+            camera.setViewOffset(w + r, h, r, 0, w, h);
+          } else {
+            camera.clearViewOffset();
+            camera.aspect = w / h;
+          }
+          camera.updateProjectionMatrix();
+        };
         const capture = (w: number, h: number) => {
           const size = new THREE.Vector2();
           renderer.getSize(size);
           const pr = renderer.getPixelRatio();
           renderer.setPixelRatio(1);
           renderer.setSize(w, h, false);
+          camera.clearViewOffset();
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
           renderer.render(scene, camera);
           const url = renderer.domElement.toDataURL("image/png");
           renderer.setPixelRatio(pr);
           renderer.setSize(size.x, size.y, false);
-          camera.aspect = size.x / size.y;
-          camera.updateProjectionMatrix();
+          aim(size.x, size.y);
           renderer.render(scene, camera);
           return url;
         };
@@ -437,7 +455,7 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
         renderer.domElement.addEventListener("pointerup", onUp);
         renderer.domElement.addEventListener("pointermove", onMove);
 
-        api.current = { setLook, capture, project, resetOrbit };
+        api.current = { setLook, capture, project, resetOrbit, fit: () => {} };
 
         const onLost = (e: Event) => { e.preventDefault(); failRef.current(); };
         renderer.domElement.addEventListener("webglcontextlost", onLost);
@@ -446,9 +464,9 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
         const fit = () => {
           const w = el.clientWidth, h = el.clientHeight;
           renderer.setSize(w, h);
-          camera.aspect = w / h;
-          camera.updateProjectionMatrix();
+          aim(w, h);
         };
+        if (api.current) api.current.fit = fit;
         fit();
         const ro = new ResizeObserver(fit);
         ro.observe(el);
