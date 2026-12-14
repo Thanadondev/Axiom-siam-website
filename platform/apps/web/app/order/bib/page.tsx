@@ -864,7 +864,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
       <div className="dz-stage" data-busy={drawing || !pieces ? "" : undefined}>
         {show3d && !no3d ? (
           <>
-            <LockerScene ref={scene3d} kit={BIB_KIT} look={look3d} view={face} close printMap={pieces?.map ?? KIT_MAP} onPick={onPick3d} insetRight={cover.right} onFail={() => setNo3d(true)} />
+            <LockerScene ref={scene3d} kit={BIB_KIT} look={look3d} view={face} close room="studio" printer={printer} printMap={pieces?.map ?? KIT_MAP} onPick={onPick3d} insetRight={cover.right} onFail={() => setNo3d(true)} />
             <BibCallouts scene={scene3d} items={callouts} active={part} onPick={id => choosePart(id as PartId)} inset={cover} label={L("ส่วนต่างๆ ของเอี๊ยม", "Parts of the bib", "ビブスのパーツ")} />
           </>
         ) : (
@@ -1118,7 +1118,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
           ) : show3d && !no3d ? (
             <>
               <div className="bd-3d" data-busy={drawing || !pieces ? "" : undefined}>
-                <LockerScene kit={BIB_KIT} look={look3d} view={face} close onFail={() => setNo3d(true)} />
+                <LockerScene kit={BIB_KIT} look={look3d} view={face} close room="studio" printer={printer} onFail={() => setNo3d(true)} />
                 <div className="bd-3d-ctl">
                   {(["front", "side", "back"] as LockerView[]).map(v => (
                     <button key={v} type="button" aria-pressed={face === v} onClick={() => setFace(v)}>

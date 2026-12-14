@@ -5,6 +5,7 @@ import { loadThreeWithGltf, hasWebGL, prefersReducedMotion } from "../lib/three-
 import { loadJersey, type JerseyLook } from "../lib/jersey3d";
 import { loadFactoryKit, makeDressForm, formBaseOf, formKindOf, FORM_KIT_SCALE } from "../lib/factory-kit";
 import type { Kit } from "../lib/kits";
+import { printerModel, type PrinterId } from "../lib/printers";
 
 export type LockerView = "front" | "side" | "back";
 
@@ -65,10 +66,12 @@ function unq(a: any): number {
  */
 /**
  * `insetRight`: px of the scene covered on the right (a panel over it): the shot is framed on the
- * part left showing, the shirt in its middle
+ * part left showing, the shirt in its middle.
+ * `room`: the team's locker room, or the design room (pinboard of colours, a desk, fabric rolls)
+ * with `printer` standing in it, the one the job prints on
  */
-const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view: LockerView; mannequin?: boolean; close?: boolean; printMap?: PrintMap; onPick?: (p: GarmentPick) => void; insetRight?: number; onFail: () => void }>(
-  function LockerScene({ kit, look, view, mannequin = false, close = false, printMap, onPick, insetRight = 0, onFail }, ref) {
+const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view: LockerView; mannequin?: boolean; close?: boolean; printMap?: PrintMap; onPick?: (p: GarmentPick) => void; insetRight?: number; room?: "locker" | "studio"; printer?: PrinterId | null; onFail: () => void }>(
+  function LockerScene({ kit, look, view, mannequin = false, close = false, printMap, onPick, insetRight = 0, room = "locker", printer = null, onFail }, ref) {
     const mount = useRef<HTMLDivElement>(null);
     const lookRef = useRef(look);
     const viewRef = useRef(view);
@@ -76,7 +79,8 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
     const mapRef = useRef(printMap);
     const pickRef = useRef(onPick);
     const insetRef = useRef(insetRight);
-    const api = useRef<{ setLook(l: JerseyLook): void; capture: LockerHandle["capture"]; project: LockerHandle["project"]; resetOrbit(): void; fit(): void } | null>(null);
+    const printerRef = useRef(printer);
+    const api = useRef<{ setLook(l: JerseyLook): void; capture: LockerHandle["capture"]; project: LockerHandle["project"]; resetOrbit(): void; fit(): void; setPrinter(id: PrinterId | null): void } | null>(null);
     lookRef.current = look;
     failRef.current = onFail;
     mapRef.current = printMap;
@@ -89,6 +93,7 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
     useEffect(() => { api.current?.setLook(look); }, [look]);
     useEffect(() => { viewRef.current = view; api.current?.resetOrbit(); }, [view]);
     useEffect(() => { insetRef.current = insetRight; api.current?.fit(); }, [insetRight]);
+    useEffect(() => { printerRef.current = printer; api.current?.setPrinter(printer); }, [printer]);
 
     useEffect(() => {
       if (!hasWebGL()) { failRef.current(); return; }
@@ -115,8 +120,9 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
         el.appendChild(renderer.domElement);
 
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x111214);
-        scene.fog = new THREE.Fog(0x111214, 13, 30);
+        // (the design room is deeper: its far wall and the printer stay out of the haze)
+        scene.background = new THREE.Color(room === "studio" ? 0x17191c : 0x111214);
+        scene.fog = room === "studio" ? new THREE.Fog(0x17191c, 24, 52) : new THREE.Fog(0x111214, 13, 30);
         const camera = new THREE.PerspectiveCamera(34, el.clientWidth / el.clientHeight, 0.1, 80);
         // shorts sit lower and are shorter than a shirt: frame them closer
         // (track pants run from the waist to the ankle: frame the whole leg)
@@ -150,10 +156,11 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
 
         // ---------- room ----------
         const FLOOR = -2.75;
+        const studio = room === "studio";
         const concrete = canvasTex(THREE, 512, 512, x => {
-          x.fillStyle = "#2a2c2e"; x.fillRect(0, 0, 512, 512);
+          x.fillStyle = studio ? "#3b3e42" : "#2a2c2e"; x.fillRect(0, 0, 512, 512);
           for (let i = 0; i < 9000; i++) {
-            const v = 30 + Math.random() * 26;
+            const v = (studio ? 48 : 30) + Math.random() * 26;
             x.fillStyle = `rgba(${v},${v + 1},${v + 3},${0.25 + Math.random() * 0.4})`;
             x.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2, 1 + Math.random() * 2);
           }
@@ -167,93 +174,261 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
         floor.receiveShadow = true;
         scene.add(floor);
 
-        // painted bay lines + the locker number on the floor (tracks the shirt number)
-        const floorCanvas = document.createElement("canvas");
-        floorCanvas.width = 1024; floorCanvas.height = 512;
-        const floorTex = keep(new THREE.CanvasTexture(floorCanvas));
-        floorTex.encoding = THREE.sRGBEncoding;
-        const drawFloor = (num: string) => {
-          const x = floorCanvas.getContext("2d")!;
-          x.clearRect(0, 0, 1024, 512);
-          x.strokeStyle = "rgba(225,224,218,.55)";
-          x.lineWidth = 10;
-          x.beginPath(); x.moveTo(60, 40); x.lineTo(60, 480); x.moveTo(964, 40); x.lineTo(964, 480); x.stroke();
-          x.fillStyle = "rgba(225,224,218,.42)";
-          x.font = '400 120px "Anton", sans-serif';
-          x.textAlign = "center"; x.textBaseline = "middle";
-          x.fillText(`LOCKER ${num || "--"}`, 512, 360);
-          floorTex.needsUpdate = true;
+        // ---------- the design room: the printer behind, a pinboard of colours, a desk, fabric rolls ----------
+        const PS = 3.2; // printer models are in metres
+        let printerObj: any = null, printerWant: PrinterId | null = null;
+        let printerEnv: any = null;
+        const dropPrinter = () => {
+          if (!printerObj) return;
+          scene.remove(printerObj);
+          printerObj.traverse((o: any) => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => { m?.map?.dispose(); m?.dispose(); }); });
+          printerObj = null;
         };
-        const floorMark = new THREE.Mesh(keep(new THREE.PlaneGeometry(9, 4.5)), keep(new THREE.MeshStandardMaterial({ map: floorTex, transparent: true, roughness: 0.9, depthWrite: false })));
-        floorMark.rotation.x = -Math.PI / 2;
-        floorMark.position.set(0, FLOOR + 0.01, 1.6);
-        floorMark.receiveShadow = true;
-        scene.add(floorMark);
+        const setPrinter = (id: PrinterId | null) => {
+          if (!studio || id === printerWant) return;
+          printerWant = id;
+          if (!id) { dropPrinter(); return; }
+          if (!printerEnv) {
+            // something bright for the machine's metal and plastic to reflect (the shirt keeps its own light)
+            const pmrem = keep(new THREE.PMREMGenerator(renderer));
+            const r = new THREE.Scene();
+            r.add(new THREE.Mesh(new THREE.BoxGeometry(12, 8, 12), new THREE.MeshBasicMaterial({ color: 0x4a4d53, side: THREE.BackSide })));
+            for (const x of [-2.5, 2.5]) {
+              const p = new THREE.Mesh(new THREE.PlaneGeometry(4, 2), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+              p.position.set(x, 3.8, 1); p.rotation.x = Math.PI / 2; r.add(p);
+            }
+            printerEnv = keep(pmrem.fromScene(r, 0.04).texture);
+            r.traverse((o: any) => { o.geometry?.dispose(); o.material?.dispose(); });
+          }
+          fetch(printerModel(id))
+            .then(res => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(String(res.status)))))
+            .then(buf => new Promise<any>((ok, no) => new THREE.GLTFLoader().parse(buf, "/models/printers/", ok, no)))
+            .then(gltf => {
+              if (!api.current || printerWant !== id) return;
+              dropPrinter();
+              printerObj = gltf.scene;
+              printerObj.traverse((o: any) => {
+                if (!o.isMesh) return;
+                o.castShadow = true; o.receiveShadow = true;
+                for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && "envMap" in m) { m.envMap = printerEnv; m.envMapIntensity = 0.9; m.needsUpdate = true; }
+              });
+              printerObj.scale.setScalar(PS);
+              // behind the bib, its two ends showing either side of it
+              printerObj.position.set(0.4, FLOOR, -11.6);
+              printerObj.rotation.y = 0.1;
+              scene.add(printerObj);
+            })
+            .catch(() => { /* the room is whole without it */ });
+        };
+        let drawFloorLocker: ((num: string) => void) | null = null;
+        const drawFloor = (num: string) => drawFloorLocker?.(num);
+        if (studio) {
+          const wall = new THREE.Mesh(keep(new THREE.PlaneGeometry(70, 20)), keep(new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.95 })));
+          wall.position.set(0, FLOOR + 10, -19);
+          wall.receiveShadow = true;
+          scene.add(wall);
+          // painted lines round the print bay
+          const bay = keep(new THREE.MeshBasicMaterial({ color: 0xd9b23a }));
+          for (const [x, z, w, d] of [[0.4, -8.6, 13.6, 0.08], [-6.4, -12.2, 0.08, 7.2], [7.2, -12.2, 0.08, 7.2]] as const) {
+            const line = new THREE.Mesh(keep(new THREE.PlaneGeometry(w, d)), bay);
+            line.rotation.x = -Math.PI / 2;
+            line.position.set(x, FLOOR + 0.01, z);
+            scene.add(line);
+          }
 
-        const wall = new THREE.Mesh(keep(new THREE.PlaneGeometry(60, 16)), keep(new THREE.MeshStandardMaterial({ color: 0x18191c, roughness: 0.95 })));
-        wall.position.set(0, FLOOR + 8, -5.4);
-        wall.receiveShadow = true;
-        scene.add(wall);
+          // the pinboard: the printer's colour chart, swatches and bib sketches
+          const board = keep(canvasTex(THREE, 1024, 512, x => {
+            x.fillStyle = "#c9b48e"; x.fillRect(0, 0, 1024, 512);
+            for (let i = 0; i < 2200; i++) { x.fillStyle = `rgba(90,60,30,${Math.random() * 0.18})`; x.fillRect(Math.random() * 1024, Math.random() * 512, 2, 2); }
+            x.fillStyle = "#f4f1ea"; x.fillRect(40, 40, 520, 430);
+            const hues = [0, 18, 36, 52, 90, 140, 175, 200, 220, 245, 275, 310, 335];
+            hues.forEach((h, c) => {
+              for (let r = 0; r < 7; r++) {
+                x.fillStyle = `hsl(${h} ${70 - r * 4}% ${22 + r * 9}%)`;
+                x.fillRect(58 + c * 38, 84 + r * 52, 32, 44);
+              }
+            });
+            x.fillStyle = "#30333a"; x.font = "700 26px ui-monospace, Menlo, monospace"; x.fillText("COLOUR CHART", 60, 72);
+            const bibs = ["#e8551f", "#2b56c6", "#1f8a52"];
+            bibs.forEach((col, i) => {
+              const bx = 610 + i * 130, by = 90 + (i % 2) * 40;
+              x.fillStyle = "#fbfaf6"; x.fillRect(bx - 8, by - 8, 116, 170);
+              x.fillStyle = col;
+              x.beginPath(); x.moveTo(bx + 20, by); x.lineTo(bx + 80, by); x.lineTo(bx + 100, by + 40); x.lineTo(bx + 96, by + 150);
+              x.lineTo(bx + 4, by + 150); x.lineTo(bx, by + 40); x.closePath(); x.fill();
+              x.fillStyle = "#fff"; x.font = "800 40px Anton, sans-serif"; x.textAlign = "center"; x.fillText(String(7 + i * 3), bx + 50, by + 100); x.textAlign = "left";
+              x.fillStyle = "#d33"; x.beginPath(); x.arc(bx + 50, by - 2, 6, 0, 7); x.fill();
+            });
+            x.fillStyle = "#fbfaf6"; x.fillRect(620, 330, 340, 140);
+            x.fillStyle = "#30333a"; x.font = "600 22px ui-monospace, Menlo, monospace";
+            ["S  M  L  XL-2L", "NAME   No.  SIZE", "TAICHI  48   M", "SORA    10   L"].forEach((t, i) => x.fillText(t, 640, 362 + i * 30));
+          }));
+          board.encoding = THREE.sRGBEncoding;
+          const pin = new THREE.Mesh(keep(new THREE.BoxGeometry(9.2, 4.6, 0.12)), keep(new THREE.MeshStandardMaterial({ map: board, roughness: 0.85 })));
+          pin.position.set(-7.6, FLOOR + 8.6, -18.9);
+          pin.receiveShadow = true;
+          scene.add(pin);
 
-        // lockers
-        const lockerMat = keep(new THREE.MeshStandardMaterial({ color: 0x1f2226, metalness: 0.45, roughness: 0.55 }));
-        const ventTex = keep(canvasTex(THREE, 128, 512, x => {
-          x.fillStyle = "#1f2226"; x.fillRect(0, 0, 128, 512);
-          x.fillStyle = "#121315";
-          for (let i = 0; i < 7; i++) x.fillRect(28, 40 + i * 14, 72, 6);
-          x.fillStyle = "#2c3035"; x.fillRect(0, 0, 3, 512); x.fillRect(125, 0, 3, 512);
-          x.fillStyle = "#3a3e44"; x.fillRect(96, 230, 8, 60);
-        }));
-        const doorMat = keep(new THREE.MeshStandardMaterial({ map: ventTex, metalness: 0.4, roughness: 0.6 }));
-        const lockerGeo = keep(new THREE.BoxGeometry(1.5, 4.6, 0.9));
-        const lockerMats = [lockerMat, lockerMat, lockerMat, lockerMat, doorMat, lockerMat];
-        for (let i = -6; i <= 6; i++) {
-          if (Math.abs(i) <= 1) continue; // gap behind the shirt
-          const l = new THREE.Mesh(lockerGeo, lockerMats);
-          l.position.set(i * 1.56, FLOOR + 2.3, -4.9);
-          l.castShadow = true; l.receiveShadow = true;
-          scene.add(l);
-          const plate = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.42, 0.24)), keep(new THREE.MeshBasicMaterial({
-            map: keep(canvasTex(THREE, 128, 72, x => {
-              x.fillStyle = "#2b2e33"; x.fillRect(0, 0, 128, 72);
-              x.fillStyle = "#8b8f96"; x.font = '600 34px ui-monospace, Menlo, monospace'; x.textAlign = "center"; x.textBaseline = "middle";
-              x.fillText(String(i + 7).padStart(2, "0"), 64, 38);
-            })),
-          })));
-          plate.position.set(i * 1.56 - 0.35, FLOOR + 4.1, -4.44);
-          scene.add(plate);
-        }
-        // bench
-        const benchMat = keep(new THREE.MeshStandardMaterial({ color: 0x3a2c22, roughness: 0.7 }));
-        for (const bx of [-5.5, 5.5]) {
-          const bench = new THREE.Mesh(keep(new THREE.BoxGeometry(4.2, 0.16, 0.9)), benchMat);
-          bench.position.set(bx, FLOOR + 0.9, -3.4);
-          bench.castShadow = true; bench.receiveShadow = true;
-          scene.add(bench);
-        }
-        // orange strip lights on the wall, white bars overhead
-        const glowOrange = keep(new THREE.MeshBasicMaterial({ color: 0xff6a2b }));
-        const glowWhite = keep(new THREE.MeshBasicMaterial({ color: 0xf1efe8 }));
-        for (const sx of [-1, 1]) {
-          const strip = new THREE.Mesh(keep(new THREE.BoxGeometry(8, 0.05, 0.05)), glowOrange);
-          strip.position.set(sx * 7.4, FLOOR + 5.15, -4.42);
+          // the design desk and its screen, the bib on it
+          const deskMat = keep(new THREE.MeshStandardMaterial({ color: 0xd8d2c6, roughness: 0.6 }));
+          const legMat = keep(new THREE.MeshStandardMaterial({ color: 0x1b1d20, metalness: 0.6, roughness: 0.4 }));
+          const desk = new THREE.Group();
+          const top = new THREE.Mesh(keep(new THREE.BoxGeometry(6.4, 0.14, 2.6)), deskMat);
+          top.position.y = 2.4; top.castShadow = true; top.receiveShadow = true; desk.add(top);
+          for (const lx of [-3, 3]) for (const lz of [-1.1, 1.1]) {
+            const leg = new THREE.Mesh(keep(new THREE.BoxGeometry(0.12, 2.4, 0.12)), legMat);
+            leg.position.set(lx, 1.2, lz); leg.castShadow = true; desk.add(leg);
+          }
+          const screenTex = keep(canvasTex(THREE, 512, 300, x => {
+            x.fillStyle = "#15171a"; x.fillRect(0, 0, 512, 300);
+            x.fillStyle = "#24272c"; x.fillRect(0, 0, 512, 26); x.fillRect(0, 26, 70, 274); x.fillRect(430, 26, 82, 274);
+            x.fillStyle = "#ff6a2b"; x.fillRect(12, 8, 40, 10);
+            for (let i = 0; i < 8; i++) { x.fillStyle = `hsl(${i * 45} 70% 55%)`; x.fillRect(442, 40 + i * 30, 58, 22); }
+            x.fillStyle = "#6b3fa0";
+            x.beginPath(); x.moveTo(205, 50); x.lineTo(295, 50); x.lineTo(330, 100); x.lineTo(322, 270); x.lineTo(178, 270); x.lineTo(170, 100); x.closePath(); x.fill();
+            x.fillStyle = "#f5e12b"; x.font = "800 70px Anton, sans-serif"; x.textAlign = "center"; x.fillText("10", 250, 190);
+          }));
+          screenTex.encoding = THREE.sRGBEncoding;
+          const mon = new THREE.Mesh(keep(new THREE.BoxGeometry(2.9, 1.75, 0.1)), legMat);
+          mon.position.set(0, 3.6, -0.6); mon.castShadow = true; desk.add(mon);
+          const glow = new THREE.Mesh(keep(new THREE.PlaneGeometry(2.75, 1.6)), keep(new THREE.MeshBasicMaterial({ map: screenTex })));
+          glow.position.set(0, 3.6, -0.54); desk.add(glow);
+          const neck = new THREE.Mesh(keep(new THREE.BoxGeometry(0.16, 0.7, 0.16)), legMat);
+          neck.position.set(0, 2.75, -0.75); desk.add(neck);
+          // a roll of printed transfer paper and a swatch fan on the desk
+          const roll = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.22, 0.22, 2.2, 20)), keep(new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.7 })));
+          roll.rotation.z = Math.PI / 2; roll.position.set(-1.9, 2.7, 0.6); roll.castShadow = true; desk.add(roll);
+          ["#e8551f", "#f5c518", "#2b56c6", "#1f8a52", "#c2185b"].forEach((col, i) => {
+            const card = new THREE.Mesh(keep(new THREE.BoxGeometry(0.28, 0.02, 1.0)), keep(new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 })));
+            card.position.set(1.8, 2.49 + i * 0.02, 0.7); card.rotation.y = -0.5 + i * 0.22; desk.add(card);
+          });
+          desk.position.set(9.8, FLOOR, -9.4);
+          desk.rotation.y = -0.55;
+          scene.add(desk);
+
+          // fabric rolls stacked by the printer, a rack of finished bibs
+          const fabricCols = [0xf4f2ec, 0xe9e6de, 0xd9d6ce, 0xf4f2ec, 0xe0ddd5];
+          fabricCols.forEach((col, i) => {
+            const r = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.42, 0.42, 4.2, 24)), keep(new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 })));
+            r.rotation.z = Math.PI / 2;
+            const row = i < 3 ? 0 : 1;
+            r.position.set(-9.6 + (row ? 0.42 : 0), FLOOR + 0.42 + row * 0.74, -7.6 + (i % 3) * 0.86 - (row ? 0.43 : 0));
+            r.rotation.y = 0.25;
+            r.castShadow = true; r.receiveShadow = true;
+            scene.add(r);
+          });
+
+          // ceiling light bars and a warm strip across the wall
+          const glowWhite = keep(new THREE.MeshBasicMaterial({ color: 0xf6f3ea }));
+          for (const sx of [-6, 0, 6]) {
+            const bar = new THREE.Mesh(keep(new THREE.BoxGeometry(3.6, 0.06, 0.22)), glowWhite);
+            bar.position.set(sx, FLOOR + 11.5, -9);
+            scene.add(bar);
+          }
+          const strip = new THREE.Mesh(keep(new THREE.BoxGeometry(40, 0.06, 0.06)), keep(new THREE.MeshBasicMaterial({ color: 0xff6a2b })));
+          strip.position.set(0, FLOOR + 12.2, -18.9);
           scene.add(strip);
-          const pl = new THREE.PointLight(0xff6a2b, 1.1, 9, 2);
-          pl.position.set(sx * 5.5, FLOOR + 5.0, -3.6);
-          scene.add(pl);
-          const bar = new THREE.Mesh(keep(new THREE.BoxGeometry(3.2, 0.06, 0.18)), glowWhite);
-          bar.position.set(sx * 3.4, FLOOR + 8.2, -1.5);
-          scene.add(bar);
-        }
-        const wordTex = keep(canvasTex(THREE, 128, 512, x => {
-          x.fillStyle = "rgba(120,123,128,.5)"; x.font = '600 52px "Noto Sans Thai", sans-serif';
-          x.textAlign = "center";
-          ["ที", "ม", "เดี", "ยว", "กั", "น"].forEach((ch, i) => x.fillText(ch, 64, 70 + i * 74));
-        }));
-        const word = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.5, 2)), keep(new THREE.MeshBasicMaterial({ map: wordTex, transparent: true })));
-        word.position.set(10.9, FLOOR + 3.6, -4.43);
-        scene.add(word);
+          const wallLight = new THREE.PointLight(0xfff1dc, 1.0, 22, 2);
+          wallLight.position.set(0, FLOOR + 8, -6.5);
+          scene.add(wallLight);
+          const deskLight = new THREE.PointLight(0xffd6a8, 0.8, 10, 2);
+          deskLight.position.set(9, FLOOR + 6, -8);
+          scene.add(deskLight);
+          const wordTex = keep(canvasTex(THREE, 1024, 128, x => {
+            x.fillStyle = "rgba(200,202,206,.5)"; x.font = '700 78px "Noto Sans Thai", sans-serif';
+            x.fillText("ห้องออกแบบ · DESIGN ROOM", 10, 90);
+          }));
+          const word = new THREE.Mesh(keep(new THREE.PlaneGeometry(8, 1)), keep(new THREE.MeshBasicMaterial({ map: wordTex, transparent: true })));
+          word.position.set(7.4, FLOOR + 9.6, -18.9);
+          scene.add(word);
+        } else {
+          // painted bay lines + the locker number on the floor (tracks the shirt number)
+          const floorCanvas = document.createElement("canvas");
+          floorCanvas.width = 1024; floorCanvas.height = 512;
+          const floorTex = keep(new THREE.CanvasTexture(floorCanvas));
+          floorTex.encoding = THREE.sRGBEncoding;
+          drawFloorLocker = (num: string) => {
+            const x = floorCanvas.getContext("2d")!;
+            x.clearRect(0, 0, 1024, 512);
+            x.strokeStyle = "rgba(225,224,218,.55)";
+            x.lineWidth = 10;
+            x.beginPath(); x.moveTo(60, 40); x.lineTo(60, 480); x.moveTo(964, 40); x.lineTo(964, 480); x.stroke();
+            x.fillStyle = "rgba(225,224,218,.42)";
+            x.font = '400 120px "Anton", sans-serif';
+            x.textAlign = "center"; x.textBaseline = "middle";
+            x.fillText(`LOCKER ${num || "--"}`, 512, 360);
+            floorTex.needsUpdate = true;
+          };
+          const floorMark = new THREE.Mesh(keep(new THREE.PlaneGeometry(9, 4.5)), keep(new THREE.MeshStandardMaterial({ map: floorTex, transparent: true, roughness: 0.9, depthWrite: false })));
+          floorMark.rotation.x = -Math.PI / 2;
+          floorMark.position.set(0, FLOOR + 0.01, 1.6);
+          floorMark.receiveShadow = true;
+          scene.add(floorMark);
 
+          const wall = new THREE.Mesh(keep(new THREE.PlaneGeometry(60, 16)), keep(new THREE.MeshStandardMaterial({ color: 0x18191c, roughness: 0.95 })));
+          wall.position.set(0, FLOOR + 8, -5.4);
+          wall.receiveShadow = true;
+          scene.add(wall);
+
+          // lockers
+          const lockerMat = keep(new THREE.MeshStandardMaterial({ color: 0x1f2226, metalness: 0.45, roughness: 0.55 }));
+          const ventTex = keep(canvasTex(THREE, 128, 512, x => {
+            x.fillStyle = "#1f2226"; x.fillRect(0, 0, 128, 512);
+            x.fillStyle = "#121315";
+            for (let i = 0; i < 7; i++) x.fillRect(28, 40 + i * 14, 72, 6);
+            x.fillStyle = "#2c3035"; x.fillRect(0, 0, 3, 512); x.fillRect(125, 0, 3, 512);
+            x.fillStyle = "#3a3e44"; x.fillRect(96, 230, 8, 60);
+          }));
+          const doorMat = keep(new THREE.MeshStandardMaterial({ map: ventTex, metalness: 0.4, roughness: 0.6 }));
+          const lockerGeo = keep(new THREE.BoxGeometry(1.5, 4.6, 0.9));
+          const lockerMats = [lockerMat, lockerMat, lockerMat, lockerMat, doorMat, lockerMat];
+          for (let i = -6; i <= 6; i++) {
+            if (Math.abs(i) <= 1) continue; // gap behind the shirt
+            const l = new THREE.Mesh(lockerGeo, lockerMats);
+            l.position.set(i * 1.56, FLOOR + 2.3, -4.9);
+            l.castShadow = true; l.receiveShadow = true;
+            scene.add(l);
+            const plate = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.42, 0.24)), keep(new THREE.MeshBasicMaterial({
+              map: keep(canvasTex(THREE, 128, 72, x => {
+                x.fillStyle = "#2b2e33"; x.fillRect(0, 0, 128, 72);
+                x.fillStyle = "#8b8f96"; x.font = '600 34px ui-monospace, Menlo, monospace'; x.textAlign = "center"; x.textBaseline = "middle";
+                x.fillText(String(i + 7).padStart(2, "0"), 64, 38);
+              })),
+            })));
+            plate.position.set(i * 1.56 - 0.35, FLOOR + 4.1, -4.44);
+            scene.add(plate);
+          }
+          // bench
+          const benchMat = keep(new THREE.MeshStandardMaterial({ color: 0x3a2c22, roughness: 0.7 }));
+          for (const bx of [-5.5, 5.5]) {
+            const bench = new THREE.Mesh(keep(new THREE.BoxGeometry(4.2, 0.16, 0.9)), benchMat);
+            bench.position.set(bx, FLOOR + 0.9, -3.4);
+            bench.castShadow = true; bench.receiveShadow = true;
+            scene.add(bench);
+          }
+          // orange strip lights on the wall, white bars overhead
+          const glowOrange = keep(new THREE.MeshBasicMaterial({ color: 0xff6a2b }));
+          const glowWhite = keep(new THREE.MeshBasicMaterial({ color: 0xf1efe8 }));
+          for (const sx of [-1, 1]) {
+            const strip = new THREE.Mesh(keep(new THREE.BoxGeometry(8, 0.05, 0.05)), glowOrange);
+            strip.position.set(sx * 7.4, FLOOR + 5.15, -4.42);
+            scene.add(strip);
+            const pl = new THREE.PointLight(0xff6a2b, 1.1, 9, 2);
+            pl.position.set(sx * 5.5, FLOOR + 5.0, -3.6);
+            scene.add(pl);
+            const bar = new THREE.Mesh(keep(new THREE.BoxGeometry(3.2, 0.06, 0.18)), glowWhite);
+            bar.position.set(sx * 3.4, FLOOR + 8.2, -1.5);
+            scene.add(bar);
+          }
+          const wordTex = keep(canvasTex(THREE, 128, 512, x => {
+            x.fillStyle = "rgba(120,123,128,.5)"; x.font = '600 52px "Noto Sans Thai", sans-serif';
+            x.textAlign = "center";
+            ["ที", "ม", "เดี", "ยว", "กั", "น"].forEach((ch, i) => x.fillText(ch, 64, 70 + i * 74));
+          }));
+          const word = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.5, 2)), keep(new THREE.MeshBasicMaterial({ map: wordTex, transparent: true })));
+          word.position.set(10.9, FLOOR + 3.6, -4.43);
+          scene.add(word);
+        }
         // ---------- lights on the shirt ----------
         scene.add(new THREE.HemisphereLight(0xf2efe8, 0x1a1512, 0.55));
         const spot = new THREE.SpotLight(0xffffff, 1.9, 30, 0.55, 0.6, 1.2);
@@ -455,7 +630,8 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
         renderer.domElement.addEventListener("pointerup", onUp);
         renderer.domElement.addEventListener("pointermove", onMove);
 
-        api.current = { setLook, capture, project, resetOrbit, fit: () => {} };
+        api.current = { setLook, capture, project, resetOrbit, fit: () => {}, setPrinter };
+        setPrinter(printerRef.current);
 
         const onLost = (e: Event) => { e.preventDefault(); failRef.current(); };
         renderer.domElement.addEventListener("webglcontextlost", onLost);
@@ -500,6 +676,8 @@ const LockerScene = forwardRef<LockerHandle, { kit: Kit; look: JerseyLook; view:
           renderer.domElement.removeEventListener("pointermove", onMove);
           controls.dispose();
           api.current = null;
+          printerWant = null;
+          dropPrinter();
           subject.dispose();
           for (const t of trash) t.dispose?.();
           renderer.dispose();
