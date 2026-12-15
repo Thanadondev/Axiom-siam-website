@@ -76,9 +76,10 @@ def screen(cmyk):
 
 # ---------- SHOW SCREEN: the visible squares and the numbers under them
 content = page.read_contents().decode("latin1")
-# each square takes the fill set last: two squares in a row of one colour share one `scn` (P2.ai)
+# each square takes the fill set last: two squares in a row of one colour share one `scn` (P2.ai);
+# only filled rectangles count (Fox4h.ai clips its photo with a `re W n`)
 fills, cur = [], None
-for m in re.finditer(r"([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)\s+scn\b|[\d.-]+ [\d.-]+ [\d.-]+ [\d.-]+ re\b", content):
+for m in re.finditer(r"([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)\s+scn\b|[\d.-]+ [\d.-]+ [\d.-]+ [\d.-]+ re\s+f\b", content):
     if m.group(1) is not None:
         cur = tuple(pct(float(v)) for v in m.groups())
     else:
@@ -206,7 +207,10 @@ for k, (_, rgb, name) in enumerate(rasters):
             t = px[max(0, round(y0)):round(y0 + rh), round(x0):round(x0 + cw)]
             on = np.abs(t - c).max(2) < 40
             ys = np.flatnonzero(on.mean(1) > 0.8)
-            ys = ys[: np.argmax(np.diff(np.r_[ys, 10**6]) > 3) + 1]  # the first run: the square, not the label
+            # the longest run: the square, not the label under it, nor a sliver of paper above a pale
+            # grey one (Fox4h.ai 0330)
+            runs = np.split(ys, np.flatnonzero(np.diff(ys) > 3) + 1)
+            ys = max(runs, key=len)
             xs = np.flatnonzero(on[ys[0]:ys[-1] + 1].mean(0) > 0.8)
             top, left = max(0, round(y0)) + ys[0] + 2, round(x0) + xs[0] + 2
             side = min(ys[-1] - ys[0], xs[-1] - xs[0]) - 4
@@ -224,11 +228,21 @@ pics = web.parent / printer
 api = HERE / "apps" / "api" / "src" / "bibs" / "charts" / f"{printer}.json"
 pics.mkdir(parents=True, exist_ok=True)
 api.parent.mkdir(parents=True, exist_ok=True)
-swatches = []
+swatches, taken, owner = [], {}, {}
 for n in numbers:
     photos[n].save(pics / f"{n}.jpg", quality=95, subsampling=0, optimize=True)
     mc = tuple(float(v) for v in CMYK_TEXT.fullmatch(master[n]).groups())
-    swatches.append({"n": n, "c": screen(show[n]), "k": master[n], "m": screen(mc), "p": f"/designer/palettes/{printer}/{n}.jpg"})
+    c = screen(show[n])
+    if c in taken and taken[c] != master[n]:
+        # two recipes a hair apart that round to one screen colour (Fox4h.ai 0146/0147): the site
+        # knows a swatch by its colour, so the later one moves one step, which no eye can see
+        rgb_ = [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+        c = next(h for d in (1, -1) for q in (2, 1, 0) if 0 <= rgb_[q] + d <= 255
+                 and (h := "#" + "".join("%02x" % (v + d if i == q else v) for i, v in enumerate(rgb_))) not in taken)
+        print(f"note: {n} rounds to the same screen colour as {owner[screen(show[n])]}; shown as {c}")
+    taken.setdefault(c, master[n])
+    owner.setdefault(c, n)
+    swatches.append({"n": n, "c": c, "k": master[n], "m": screen(mc), "p": f"/designer/palettes/{printer}/{n}.jpg"})
 with io.open(web, "w", encoding="utf-8", newline="\n") as f:
     f.write("[\n" + ",\n".join(json.dumps(s) for s in swatches) + "\n]\n")
 colors, nums = {}, {}

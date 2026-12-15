@@ -364,6 +364,16 @@ describe("colour", () => {
     expect(ink("#18235c", undefined, "starjet2h").onChart).toBe(false);
     expect(ink("#ffe900", undefined, "fox2h").onChart).toBe(false);
   });
+
+  it("the FOX4H has its own chart (Fox4h.ai): the same MASTER recipes, its deep colours deeper", async () => {
+    const { chartNumber, inkText } = await import("./color");
+    expect(ink("#ffe900", undefined, "fox4h")).toEqual({ hex: "#ffe900", cmyk: [0, 0, 100, 0], onChart: true });
+    expect(inkText("#1f3387", undefined, "fox4h")).toBe("0171  C100 M50 Y0 K0");
+    // 0146 and 0147 round to one screen colour on it: 0147 is shown a step off, so each keeps its recipe
+    expect(chartNumber("#1c1826", "fox4h")).toBe("0146");
+    expect(inkText("#1c1827", undefined, "fox4h")).toBe("0147  C100 M100 Y55 K0");
+    expect(ink("#203a92", undefined, "fox4h").onChart).toBe(false);
+  });
 });
 
 describe("design", () => {
