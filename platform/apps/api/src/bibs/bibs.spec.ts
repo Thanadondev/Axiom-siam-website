@@ -470,6 +470,15 @@ describe("the job package", () => {
     expect(await images({ left: png, right: new Uint8Array(png) })).toBeGreaterThan(await images({ left: png }));
   }, 30_000);
 
+  it("a printer with its own chart: its colours print as its MASTER CMYK, and the cut line's grey is no off-chart colour", async () => {
+    // AX-261215-8IJY, ordered through the web on the FOX4H: 0147 and its twin 0146, 0001, 0330, 0171
+    const side = { body: "#1c1827", pattern: "plain" as const, ink: "#ffe900", inkOutline: "#1c1826", rib: { neck: "#e2d7ce", arm: "#222221", hem: "#222221" } };
+    const job = await buildBibJob(design({ printer: "fox4h", product: "bib_n", sides: [side] }), { ref: "AX-261215-T1", date: new Date() });
+    expect(job.offChart).toEqual([]);
+    const content = await pageContent(unzipSync(job.zip)[`${job.name}/M/01 No.2 SORA_ol.pdf`]);
+    for (const k of ["1 1 0.55 0 k", "1 1 0.6 0 K", "0 0 1 0 k", "0.05 0.075 0.1 0.05 k"]) expect(content).toContain(`\n${k}\n`);
+  }, 30_000);
+
   it("a normal bib: front and back only; off-chart colours reported", async () => {
     const job = await buildBibJob(design({ product: "bib_n", sides: [look("#123456")] }), { ref: "AX-261111-T3", date: new Date() });
     const pdf = await PDFDocument.load(unzipSync(job.zip)[`${job.name}/M/01 No.2 SORA_ol.pdf`]);

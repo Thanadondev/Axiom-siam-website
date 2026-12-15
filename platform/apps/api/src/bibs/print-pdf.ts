@@ -4,7 +4,7 @@ import {
   setLineWidth, setStrokingCmykColor, stroke, LineJoinStyle, setGraphicsState,
 } from "pdf-lib";
 import { ink, pngToRgb, tintCmyk, type OwnInks } from "./color";
-import { PDF_BLEND, type Blend, type Grad, type Shape } from "./draw";
+import { CUT_COLOR, PDF_BLEND, type Blend, type Grad, type Shape } from "./draw";
 import type { Seg } from "./path";
 
 /**
@@ -114,7 +114,9 @@ export async function printPdf(shapes: Shape[], wMm: number, hMm: number, meta: 
   const offChart = new Map<string, string>();
   const cmyk = (hex: string): [number, number, number, number] => {
     const i = ink(hex, meta.inks, meta.printer);
-    if (!i.onChart) offChart.set(i.hex, `C${i.cmyk[0]} M${i.cmyk[1]} Y${i.cmyk[2]} K${i.cmyk[3]}`);
+    // the cut line and size marks are the factory's own grey (K50), not a colour the customer picked:
+    // a printer's own chart doesn't have it, and it isn't worth a warning
+    if (!i.onChart && i.hex !== CUT_COLOR) offChart.set(i.hex, `C${i.cmyk[0]} M${i.cmyk[1]} Y${i.cmyk[2]} K${i.cmyk[3]}`);
     return [i.cmyk[0] / 100, i.cmyk[1] / 100, i.cmyk[2] / 100, i.cmyk[3] / 100];
   };
   let nSh = 0;
