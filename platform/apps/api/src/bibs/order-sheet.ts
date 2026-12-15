@@ -4,7 +4,7 @@ import { drawPiece, frontNumber, logoBox, moveShapes, scaleOf, sponsorBoxes, tea
 import { frontLayout, LAYOUT, type BibDesign, type SideLook } from "./design";
 import { parsePath, pathData, type Seg } from "./path";
 import { armpitY, BASE_WIDTH, piecesFor, ribsFor, SIZE_NAME, TEMPLATE, type BibSize, type Part, type Piece } from "./template";
-import { cmykText, ink, inkText, tintPng } from "./color";
+import { chartNumber, cmykText, ink, inkText, tintPng } from "./color";
 import { textShape } from "./text";
 import { libraryEntry } from "./library";
 
@@ -198,32 +198,42 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
     });
   });
 
-  // ---- rib colours per side, right of its row (under side A's print-size notes), in the CMYK that prints
+  // ---- every colour the customer picked, per side, right of its row (under side A's print-size notes):
+  // the swatch as picked on screen, its chart number and the CMYK that prints
   sides.forEach((side, row) => {
     const look = d.sides[row];
     const rx = W - 305, ry = top + row * rowH + (row ? pieceH * 0.1 : pieceH * 0.62);
-    const title = reversible ? `RIB COLOUR (${row ? "REVERSE" : "FRONT SIDE"})` : "RIB COLOUR";
-    // which printer's chart this side's colours were picked from, under its box
-    const from = (boxH: number) => d.printer && label(`${reversible ? `Side ${side} colours` : "Colours"} : ${d.printer.toUpperCase()} chart`, 14, { cx: rx + 145, top: ry + boxH + 10 }, RED, out);
-    if (!look.rib) {
-      out.push({ kind: "path", segs: box(rx, ry, 290, 84), stroke: RED, width: 3, fill: "#ffffff" });
-      out.push({ kind: "path", segs: box(rx, ry, 290, 36), fill: RED });
-      label(title, 16, { cx: rx + 145, cy: ry + 18 }, "#ffffff", out);
-      label("No rib bands", 18, { x: rx + 18, cy: ry + 60 }, INK, out);
-      from(84);
-      return;
-    }
+    const title = reversible ? `COLOURS (${row ? "REVERSE" : "FRONT SIDE"})` : "COLOURS";
+    const text = (h: string) => inkText(h, undefined, d.printer);
+    const lib = look.pattern === "library" ? libraryColors(look) : [];
+    const rows: { name: string; fill?: string[]; note: string }[] = [{ name: "Body", fill: [look.body], note: text(look.body) }];
+    if (lib.length) {
+      // each colour's chart number, or its hex when off the chart (converted in the notes above the footer)
+      const nums = lib.map(h => (ink(h, undefined, d.printer).onChart && chartNumber(h, d.printer)) || h.toUpperCase());
+      rows.push({ name: "Pattern", fill: lib, note: nums.length > 3 ? `${nums.slice(0, 3).join(" ")} +${nums.length - 3}` : nums.join(" ") });
+    } else if (look.pattern !== "plain" && look.patternColor) rows.push({ name: "Pattern", fill: [look.patternColor], note: text(look.patternColor) });
+    rows.push({ name: "Name & number", fill: [look.ink], note: text(look.ink) });
+    if (look.inkOutline) rows.push({ name: "Outline", fill: [look.inkOutline], note: text(look.inkOutline) });
     const rib = look.rib;
-    out.push({ kind: "path", segs: box(rx, ry, 290, 230), stroke: RED, width: 3, fill: "#ffffff" });
+    if (rib) (["neck", "arm", "hem"] as const).forEach(z =>
+      rows.push({ name: z === "neck" ? "Neck" : z === "arm" ? "Sleeves" : "Hem", fill: [rib[z]], note: rib[z] === look.body ? "Same as body" : text(rib[z]) }));
+    else rows.push({ name: "Rib bands", note: "None" });
+    const boxH = 56 + rows.length * 58;
+    out.push({ kind: "path", segs: box(rx, ry, 290, boxH), stroke: RED, width: 3, fill: "#ffffff" });
     out.push({ kind: "path", segs: box(rx, ry, 290, 36), fill: RED });
     label(title, 16, { cx: rx + 145, cy: ry + 18 }, "#ffffff", out);
-    (["neck", "arm", "hem"] as const).forEach((z, i) => {
+    rows.forEach((r, i) => {
       const y = ry + 56 + i * 58;
-      out.push({ kind: "path", segs: box(rx + 18, y, 44, 44), fill: rib[z], stroke: "#bcbec0", width: 2 });
-      label(z === "neck" ? "Neck" : z === "arm" ? "Sleeves" : "Hem", 18, { x: rx + 76, top: y + 2 }, INK, out);
-      label(rib[z] === look.body ? "Same as body" : inkText(rib[z], undefined, d.printer), 13, { x: rx + 72, top: y + 26 }, MUTE, out);
+      // a pattern from a real job: its colours side by side in the one swatch
+      r.fill?.forEach((f, j, all) => out.push({ kind: "path", segs: box(rx + 18 + (44 / all.length) * j, y, 44 / all.length, 44), fill: f }));
+      if (r.fill) out.push({ kind: "path", segs: box(rx + 18, y, 44, 44), stroke: "#bcbec0", width: 2 });
+      label(r.name, 18, { x: rx + 76, top: y + 2 }, INK, out);
+      // smaller where a long CMYK would run past the box
+      const w = textShape(r.note, "label", { h: 13 }, { x: 0, top: 0 }, 1)?.box.w ?? 0;
+      label(r.note, w > 206 ? (13 * 206) / w : 13, { x: rx + 72, top: y + 26 }, MUTE, out);
     });
-    from(230);
+    // which printer's chart this side's colours were picked from, under its box
+    if (d.printer) label(`${reversible ? `Side ${side} colours` : "Colours"} : ${d.printer.toUpperCase()} chart`, 14, { cx: rx + 145, top: ry + boxH + 10 }, RED, out);
   });
 
   // ---- footer
