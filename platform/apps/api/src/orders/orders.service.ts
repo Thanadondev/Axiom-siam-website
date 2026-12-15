@@ -6,6 +6,7 @@ import { priceOrder, priceTable, garmentOf, fromDesigner, GARMENT_LABEL } from "
 import { launchBlock, designerBlock } from "./launch";
 import { NEXT_STATUS as NEXT, canTransition, requiresTracking, STATUS_TH } from "./status";
 import type { CreateOrderDto, PriceQueryDto, UpdateOrderStatusDto, OrderListQueryDto, ProductionStepDto } from "./orders.dto";
+import { COLORS_APPROVED_NOTE } from "./orders.dto";
 import { planStep, stepForStatus, stepName, SHIP_STEP } from "./production-steps";
 import { kitLook } from "./kit-look";
 import { ledger } from "../payments/ledger";
@@ -163,7 +164,8 @@ export class OrdersService {
               unitPrice: p.unitPrice,
             })),
           },
-          statusHistory: { create: { status: "pending", note: `สร้างออเดอร์${file ? ` · ไฟล์ ${file.name}` : ""}${agent ? ` · ส่งรวมผ่านตัวแทนญี่ปุ่น (${agent.name})` : ""}`, changedBy: userId } },
+          // the customer's approval of the colours is kept with the order, with its time and who gave it
+          statusHistory: { create: { status: "pending", note: `สร้างออเดอร์${file ? ` · ไฟล์ ${file.name}` : ""}${dto.colorsApproved ? ` · ${COLORS_APPROVED_NOTE}` : ""}${agent ? ` · ส่งรวมผ่านตัวแทนญี่ปุ่น (${agent.name})` : ""}`, changedBy: userId } },
         },
         select: { ...ORDER_SELECT, items: { select: { id: true, size: true } } },
       });

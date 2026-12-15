@@ -30,7 +30,8 @@ export const MIN_CONTRAST = 1.8;
  */
 export const MIN_CONTRAST_PATTERN = 1.5;
 
-export interface InkLook { body: string; pattern: string; patternColor?: string; ink: string; inkOutline?: string | null }
+/** patternColors: a pattern from a real job, in several colours; the text crosses each of them */
+export interface InkLook { body: string; pattern: string; patternColor?: string; patternColors?: string[]; ink: string; inkOutline?: string | null }
 
 /** where the names and numbers can't be read: on the body, on the pattern, or nowhere ([]) */
 export function inkClashes(s: InkLook): ("body" | "pattern")[] {
@@ -39,6 +40,7 @@ export function inkClashes(s: InkLook): ("body" | "pattern")[] {
   if (!on(s.body, MIN_CONTRAST)) out.push("body");
   // side panels run down the edges, clear of the names and numbers in the middle
   const crosses = !["plain", "none", "side"].includes(s.pattern);
-  if (crosses && s.patternColor && !on(s.patternColor, MIN_CONTRAST_PATTERN)) out.push("pattern");
+  const colours = s.patternColors ?? (s.patternColor ? [s.patternColor] : []);
+  if (crosses && colours.some(c => !on(c, MIN_CONTRAST_PATTERN))) out.push("pattern");
   return out;
 }

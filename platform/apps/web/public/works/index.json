@@ -1,0 +1,562 @@
+[
+ {
+  "printer": "St4h",
+  "job": "HL-411",
+  "size": "L",
+  "dir": "st4h-hl-411",
+  "ribs": {
+   "B": {
+    "neck": "#6c6e70",
+    "arm": "#403f41",
+    "hem": "#403f41"
+   },
+   "A": {
+    "neck": "#f072ab",
+    "arm": "#ef5aa0",
+    "hem": "#ef5aa0"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#ec008b",
+    "ink": "#412335"
+   },
+   "B": {
+    "body": "#221f1f",
+    "ink": "#761c4f"
+   }
+  }
+ },
+ {
+  "printer": "St4h",
+  "job": "HK-516",
+  "size": "M",
+  "dir": "st4h-hk-516",
+  "ribs": {
+   "B": {
+    "neck": "#61326d",
+    "arm": "#61326d",
+    "hem": "#643871"
+   },
+   "A": {
+    "neck": "#61326d",
+    "arm": "#61326d",
+    "hem": "#5e336a"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#61326d",
+    "ink": "#050304"
+   },
+   "B": {
+    "body": "#61326d",
+    "ink": "#f2f2f3"
+   }
+  }
+ },
+ {
+  "printer": "St4h",
+  "job": "HK-496",
+  "size": "L",
+  "dir": "st4h-hk-496",
+  "ribs": {
+   "B": {
+    "neck": "#293f73",
+    "arm": "#1d4e8b",
+    "hem": "#272a4e"
+   },
+   "A": {
+    "neck": "#ffffff",
+    "arm": "#ffffff",
+    "hem": "#cacfd8"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#d5d8e1",
+    "ink": "#000000"
+   },
+   "B": {
+    "body": "#272a4e",
+    "ink": "#ffffff"
+   }
+  }
+ },
+ {
+  "printer": "St4h",
+  "job": "HJ-049",
+  "size": "L",
+  "dir": "st4h-hj-049",
+  "ribs": {
+   "B": {
+    "neck": "#e3c8ae",
+    "arm": "#84694e",
+    "hem": "#000000"
+   },
+   "A": {
+    "neck": "#015c31",
+    "arm": "#057b37",
+    "hem": "#000000"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#015c31",
+    "ink": "#f5f8f0"
+   },
+   "B": {
+    "body": "#e3c8ae",
+    "ink": "#000000"
+   }
+  }
+ },
+ {
+  "printer": "St4h",
+  "job": "HL-423",
+  "size": "L",
+  "dir": "st4h-hl-423",
+  "ribs": {
+   "B": {
+    "neck": "#ffffff",
+    "arm": "#d5d6d8",
+    "hem": "#d5d6d8"
+   },
+   "A": {
+    "neck": "#4c6ead",
+    "arm": "#3e5b90",
+    "hem": "#3e5b90"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#374380",
+    "ink": "#ffffff"
+   },
+   "B": {
+    "body": "#ffffff",
+    "ink": "#374380"
+   }
+  }
+ },
+ {
+  "printer": "Fox2h",
+  "job": "HL-081",
+  "size": "M",
+  "dir": "fox2h-hl-081",
+  "ribs": {
+   "B": {
+    "neck": "#221f1f",
+    "arm": "#221f1f",
+    "hem": "#221f1f"
+   },
+   "A": {
+    "neck": "#fff100",
+    "arm": "#fff100",
+    "hem": "#fff100"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#fff100",
+    "ink": "#221f1f"
+   },
+   "B": {
+    "body": "#221f1f",
+    "ink": "#ffffff"
+   }
+  }
+ },
+ {
+  "printer": "Fox2h",
+  "job": "HL-077",
+  "size": "M",
+  "dir": "fox2h-hl-077",
+  "ribs": {
+   "B": {
+    "neck": "#dba627",
+    "arm": "#dba627",
+    "hem": "#f1f2f2"
+   },
+   "A": {
+    "neck": "#dba627",
+    "arm": "#dba627",
+    "hem": "#003d7b"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#003d7b",
+    "ink": "#cda12f"
+   },
+   "B": {
+    "body": "#f1f2f2",
+    "ink": "#005492"
+   }
+  }
+ },
+ {
+  "printer": "Fox2h",
+  "job": "HK-525",
+  "size": "M",
+  "dir": "fox2h-hk-525",
+  "ribs": {
+   "B": {
+    "neck": "#ffffff",
+    "arm": "#ffffff",
+    "hem": "#ffffff"
+   },
+   "A": {
+    "neck": "#00548e",
+    "arm": "#00548e",
+    "hem": "#00548e"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#fff35c",
+    "ink": "#9c8760"
+   },
+   "B": {
+    "body": "#00548f",
+    "ink": "#ffffff"
+   }
+  }
+ },
+ {
+  "printer": "Fox2h",
+  "job": "HJ-490",
+  "size": "M",
+  "dir": "fox2h-hj-490",
+  "ribs": {
+   "B": {
+    "neck": "#ec018b",
+    "arm": "#ed3b95",
+    "hem": "#ec008b"
+   },
+   "A": {
+    "neck": "#1375bb",
+    "arm": "#006eb0",
+    "hem": "#1375bb"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#006eb0",
+    "ink": "#2a2727"
+   },
+   "B": {
+    "body": "#ec008b",
+    "ink": "#2a1e22"
+   }
+  }
+ },
+ {
+  "printer": "Fox2h",
+  "job": "HJ-481",
+  "size": "M",
+  "dir": "fox2h-hj-481",
+  "ribs": {
+   "B": {
+    "neck": "#6dcff6",
+    "arm": "#6dcff6",
+    "hem": "#6dcff6"
+   },
+   "A": {
+    "neck": "#ed1746",
+    "arm": "#cd113c",
+    "hem": "#cd113c"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#ed1746",
+    "ink": "#e0a88a"
+   },
+   "B": {
+    "body": "#4295d1",
+    "ink": "#eef9f9"
+   }
+  }
+ },
+ {
+  "printer": "Fox4h",
+  "job": "HL-405",
+  "size": "M",
+  "dir": "fox4h-hl-405",
+  "ribs": {
+   "B": {
+    "neck": "#faa619",
+    "arm": "#faa619",
+    "hem": "#f58229"
+   },
+   "A": {
+    "neck": "#00bdf2",
+    "arm": "#00bdf2",
+    "hem": "#00a4e0"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#00bdf2",
+    "ink": "#ffffff"
+   },
+   "B": {
+    "body": "#faa619",
+    "ink": "#ffffff"
+   }
+  }
+ },
+ {
+  "printer": "Fox4h",
+  "job": "HJ-489",
+  "size": "M",
+  "dir": "fox4h-hj-489",
+  "ribs": {
+   "A": {
+    "neck": "#fff100",
+    "arm": "#ffd400",
+    "hem": "#fff100"
+   },
+   "B": {
+    "neck": "#00579f",
+    "arm": "#003369",
+    "hem": "#00579f"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#ffd400",
+    "ink": "#000000"
+   },
+   "B": {
+    "body": "#00579f",
+    "ink": "#ffffff"
+   }
+  }
+ },
+ {
+  "printer": "Fox4h",
+  "job": "HI-122",
+  "size": "M",
+  "dir": "fox4h-hi-122",
+  "ribs": {
+   "B": {
+    "neck": "#ffffff",
+    "arm": "#ffe12c",
+    "hem": "#c6c8ca"
+   },
+   "A": {
+    "neck": "#ffffff",
+    "arm": "#221e1f",
+    "hem": "#f7f5e0"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#221e1f",
+    "ink": "#f9e261"
+   },
+   "B": {
+    "body": "#ffe12c",
+    "ink": "#676768"
+   }
+  }
+ },
+ {
+  "printer": "Fox4h",
+  "job": "HH-433",
+  "size": "S",
+  "dir": "fox4h-hh-433",
+  "ribs": {
+   "B": {
+    "neck": "#414042",
+    "arm": "#231f20",
+    "hem": "#231f20"
+   },
+   "A": {
+    "neck": "#e65785",
+    "arm": "#e43e7b",
+    "hem": "#e43e7b"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#e65785",
+    "ink": "#330f16"
+   },
+   "B": {
+    "body": "#414042",
+    "ink": "#9f385e"
+   }
+  }
+ },
+ {
+  "printer": "Fox4h",
+  "job": "HI-060",
+  "size": "S",
+  "dir": "fox4h-hi-060",
+  "ribs": {
+   "B": {
+    "neck": "#7abdd6",
+    "arm": "#61afcd",
+    "hem": "#7abdd6"
+   },
+   "A": {
+    "neck": "#ef4833",
+    "arm": "#e06840",
+    "hem": "#e26940"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#ef4833",
+    "ink": "#ffffff"
+   },
+   "B": {
+    "body": "#0094d9",
+    "ink": "#ffffff"
+   }
+  }
+ },
+ {
+  "printer": "P2",
+  "job": "HL-446",
+  "size": "L",
+  "dir": "p2-hl-446",
+  "ribs": {
+   "B": {
+    "neck": "#a7a9ab",
+    "arm": "#d1d2d4",
+    "hem": "#000000"
+   },
+   "A": {
+    "neck": "#d0c6ab",
+    "arm": "#6e774d",
+    "hem": "#000000"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#d0c6ab",
+    "ink": "#ffffff"
+   },
+   "B": {
+    "body": "#d1d2d4",
+    "ink": "#000000"
+   }
+  }
+ },
+ {
+  "printer": "P2",
+  "job": "HL-073",
+  "size": "L",
+  "dir": "p2-hl-073",
+  "ribs": {
+   "B": {
+    "neck": "#a5dff9",
+    "arm": "#e0f3fd",
+    "hem": "#7cd3f7"
+   },
+   "A": {
+    "neck": "#d2b792",
+    "arm": "#e0c6ad",
+    "hem": "#9c7b43"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#efd7be",
+    "ink": "#ffffff"
+   },
+   "B": {
+    "body": "#98daf8",
+    "ink": "#2b2967"
+   }
+  }
+ },
+ {
+  "printer": "P2",
+  "job": "HL-068",
+  "size": "M",
+  "dir": "p2-hl-068",
+  "ribs": {
+   "B": {
+    "neck": "#b2b175",
+    "arm": "#d2b35b",
+    "hem": "#302e2f"
+   },
+   "A": {
+    "neck": "#b2b175",
+    "arm": "#ceb35f",
+    "hem": "#e9eaeb"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#ffffff",
+    "ink": "#000000"
+   },
+   "B": {
+    "body": "#221f1f",
+    "ink": "#28a1cd"
+   }
+  }
+ },
+ {
+  "printer": "P2",
+  "job": "HL-017",
+  "size": "M",
+  "dir": "p2-hl-017",
+  "ribs": {
+   "B": {
+    "neck": "#ec008b",
+    "arm": "#ee4b9b",
+    "hem": "#ec038c"
+   },
+   "A": {
+    "neck": "#00adef",
+    "arm": "#00adef",
+    "hem": "#00adef"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#00adef",
+    "ink": "#ffffff"
+   },
+   "B": {
+    "body": "#ec008b",
+    "ink": "#ffffff"
+   }
+  }
+ },
+ {
+  "printer": "P2",
+  "job": "HK-523",
+  "size": "L",
+  "dir": "p2-hk-523",
+  "ribs": {
+   "B": {
+    "neck": "#ffffff",
+    "arm": "#ffffff",
+    "hem": "#ffffff"
+   },
+   "A": {
+    "neck": "#221f1f",
+    "arm": "#ffffff",
+    "hem": "#221f1f"
+   }
+  },
+  "colors": {
+   "A": {
+    "body": "#221f1f",
+    "ink": "#ffffff"
+   },
+   "B": {
+    "body": "#ffffff",
+    "ink": "#000000"
+   }
+  }
+ }
+]

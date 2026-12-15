@@ -1,4 +1,6 @@
 import { FONT_IDS } from "./text";
+import { EXTRA_PATTERNS } from "./patterns";
+import { LIBRARY_ID, libraryEntry } from "./library";
 import { z } from "zod";
 import { BIB_SIZES } from "./template";
 
@@ -18,17 +20,21 @@ export type SponsorSlot = (typeof SPONSOR_SLOTS)[number];
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "colour must be #RRGGBB").transform(s => s.toLowerCase());
 
 /**
- * The bib designer's patterns (plain, stripes, hoops), and the kit studio's as its
- * 3D singlet shows them (/shop/bib, cut on this template): a diagonal sash, a
- * chest band, side panels, pinstripes and rings.
+ * The bib designer's patterns: plain, stripes, hoops; the kit studio's as its 3D singlet shows
+ * them (cut on this template): a diagonal sash, a chest band, side panels, pinstripes and rings;
+ * and the rest (patterns.ts): halves, a yoke, a chevron, a zigzag, waves, checks, dots, halftone
+ * and camo.
  */
-export const PATTERNS = ["plain", "stripes", "hoops", "diagonal", "chest", "side", "pin", "rings"] as const;
+export const PATTERNS = ["plain", "stripes", "hoops", "diagonal", "chest", "side", "pin", "rings", ...EXTRA_PATTERNS] as const;
+export type Pattern = (typeof PATTERNS)[number];
 
 export const SideLookSchema = z.object({
   body: hex,
-  /** vertical stripes or horizontal hoops in a second colour */
-  pattern: z.enum(PATTERNS).default("plain"),
+  /** a pattern in a second colour (PATTERNS), or one taken from a real job ("library", below) */
+  pattern: z.enum([...PATTERNS, "library"]).default("plain"),
   patternColor: hex.optional(),
+  /** the real job's pattern (library.ts) and the team's colour for each of its colours, in its order (one left out keeps the job's own) */
+  library: z.object({ id: z.string().regex(LIBRARY_ID), colors: z.array(hex).max(12).optional() }).optional(),
   /** name, number and team name */
   ink: hex,
   /** a keyline round the name and number, as on most bibs */
@@ -106,6 +112,10 @@ export const BibDesignSchema = z.object({
 }).superRefine((d, ctx) => {
   if (d.product === "bib_r" && d.sides.length !== 2) ctx.addIssue({ code: "custom", path: ["sides"], message: "a reversible bib needs both sides" });
   if (d.product === "bib_n" && d.sides.length !== 1) ctx.addIssue({ code: "custom", path: ["sides"], message: "a normal bib has one side" });
+  d.sides.forEach((s, i) => {
+    if (s.pattern === "library" && !(s.library && libraryEntry(s.library.id)))
+      ctx.addIssue({ code: "custom", path: ["sides", i, "library"], message: "no such pattern from a real job" });
+  });
 });
 
 export type SideLook = z.infer<typeof SideLookSchema>;

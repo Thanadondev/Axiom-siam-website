@@ -16,6 +16,15 @@ describe("readable names and numbers", () => {
     expect(inkClashes({ body: "#231f20", pattern: "plain", ink: "#2e3192" })).toEqual(["body"]);
   });
 
+  it("a pattern from a real job: the text crosses each of its colours", () => {
+    // black number on the tiger's black stripes over yellow
+    expect(inkClashes({ body: "#fff200", pattern: "library", patternColors: ["#231f20"], ink: "#231f20" })).toEqual(["pattern"]);
+    expect(inkClashes({ body: "#fff200", pattern: "library", patternColors: ["#231f20"], ink: "#231f20", inkOutline: "#ffffff" })).toEqual([]);
+    // one of the camo's colours is enough
+    expect(inkClashes({ body: "#067b37", pattern: "library", patternColors: ["#73a533", "#015c31", "#ffffff"], ink: "#ffffff" })).toEqual(["pattern"]);
+    expect(inkClashes({ body: "#067b37", pattern: "library", patternColors: ["#73a533", "#015c31"], ink: "#ffffff" })).toEqual([]);
+  });
+
   it("a keyline that stands out keeps it readable; a plain bib ignores the unused pattern colour", () => {
     expect(inkClashes({ body: "#ffffff", pattern: "stripes", patternColor: "#2e3192", ink: "#2e3192", inkOutline: "#ffffff" })).toEqual([]);
     expect(inkClashes({ body: "#ed1c24", pattern: "plain", patternColor: "#ffffff", ink: "#ffffff" })).toEqual([]);

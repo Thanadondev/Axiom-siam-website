@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { apiFetch } from "./api";
+import { apiFetch, useTokenFrom } from "./api";
 
 export interface User {
   id: string;
@@ -43,6 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // apiFetch renews a token that ran out while the page was open, and tells us the new one
+  useTokenFrom(token, setToken);
 
   // Try to restore session via refresh-token cookie on first load.
   useEffect(() => {

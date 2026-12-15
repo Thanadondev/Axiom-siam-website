@@ -2,6 +2,8 @@ import { frontLayout, LAYOUT, type SideLook, type SponsorSlot, type TextItem, ty
 import { mapPath, parsePath, type Seg } from "./path";
 import { BASE_WIDTH, type Part, type Piece, type Rib } from "./template";
 import { textShape, type FontRef, type TextShape } from "./text";
+import { extraPattern, isExtraPattern } from "./patterns";
+import { libraryShapes } from "./library";
 
 /**
  * One cut piece with its artwork, as plain shapes in mm (y down, origin at the
@@ -127,7 +129,7 @@ export function pngSize(png: Uint8Array): { w: number; h: number } {
  */
 export const KIT = { W: 1.171, top: 1.45, H: 2.7293 };
 
-function kitPattern(p: Piece, pattern: SideLook["pattern"], mirror: boolean): Seg[][] {
+function kitPattern(p: Piece, pattern: Exclude<SideLook["pattern"], "library">, mirror: boolean): Seg[][] {
   const half = p.w / 2;
   const X = (xm: number) => half + (mirror ? -xm : xm) * (half / KIT.W); // model x → mm across
   const Y = (ym: number) => ((KIT.top - ym) * p.h) / KIT.H; // model y → mm down
@@ -162,7 +164,9 @@ function kitPattern(p: Piece, pattern: SideLook["pattern"], mirror: boolean): Se
 }
 
 /** the side's pattern in its second colour, clipped to the cut line */
-function patternShapes(p: Piece, look: SideLook, cut: Seg[], part: Part): Shape[] {
+export function patternShapes(p: Piece, look: Pick<SideLook, "pattern" | "patternColor" | "library">, cut: Seg[], part: Part): Shape[] {
+  if (look.pattern === "library")
+    return look.library ? libraryShapes(look.library.id, look.library.colors, p, part).map(s => ({ kind: "path" as const, clip: cut, ...s })) : [];
   if (look.pattern === "plain" || !look.patternColor) return [];
   const out: Shape[] = [];
   if (look.pattern === "stripes") {
@@ -174,6 +178,8 @@ function patternShapes(p: Piece, look: SideLook, cut: Seg[], part: Part): Shape[
     const top = p.h * 0.38, bottom = p.h - 20;
     const bh = (bottom - top) / 5;
     for (let i = 0; i < 5; i += 2) out.push({ kind: "path", fill: look.patternColor, clip: cut, segs: rect(0, top + i * bh, p.w, bh) });
+  } else if (isExtraPattern(look.pattern)) {
+    for (const segs of extraPattern(p, look.pattern, part === "back")) out.push({ kind: "path", fill: look.patternColor, clip: cut, segs });
   } else {
     for (const segs of kitPattern(p, look.pattern, part === "back")) out.push({ kind: "path", fill: look.patternColor, clip: cut, segs });
   }

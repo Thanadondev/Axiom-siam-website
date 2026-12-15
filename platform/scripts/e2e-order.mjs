@@ -162,6 +162,9 @@ async function main() {
   const stolenAddr = await api("/orders", { method: "POST", token, body: { designId, ...SPEC, lines: LINES, shippingAddressId: "11111111-2222-4333-8444-555555555555" } });
   check("ที่อยู่ของคนอื่น → ถูกปฏิเสธ", stolenAddr.status === 400, `ได้ HTTP ${stolenAddr.status}`);
 
+  const noApproval = await api("/orders", { method: "POST", token, body: { designId, ...SPEC, lines: LINES, shippingAddressId: addressId } });
+  check("ไม่ได้ติ๊กยืนยันสี → ถูกปฏิเสธ", noApproval.status === 400, `ได้ HTTP ${noApproval.status}`);
+
   const noAuth = await api("/orders", { method: "POST", body: { designId, ...SPEC, lines: LINES, shippingAddressId: addressId } });
   check("ไม่ล็อกอิน → 401", noAuth.status === 401, `ได้ HTTP ${noAuth.status}`);
 
@@ -169,7 +172,7 @@ async function main() {
   section("6. สั่งผลิต");
   const order = await api("/orders", {
     method: "POST", token,
-    body: { designId, ...SPEC, lines: LINES, roster: ROSTER.map(r => ({ ...r, qty: 1 })), shippingAddressId: addressId, note: "ทดสอบอัตโนมัติ" },
+    body: { designId, ...SPEC, lines: LINES, roster: ROSTER.map(r => ({ ...r, qty: 1 })), shippingAddressId: addressId, note: "ทดสอบอัตโนมัติ", colorsApproved: true },
   });
   if (bibsOnlyRefusal(order)) {
     ok("ช่วงเปิดเฉพาะ Bib: API ไม่รับออเดอร์นี้ (ถูกต้อง)", order.data.message);

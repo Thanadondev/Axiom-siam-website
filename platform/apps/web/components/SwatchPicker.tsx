@@ -19,7 +19,8 @@ import { DTP_PALETTE } from "../lib/printers";
  * SHOW SCREEN), k: the CMYK the factory prints (its MASTER), n: the swatch's number on the paper
  * chart, p: a photo of the swatch printed on fabric and pressed (printers' charts)
  */
-export interface Swatch { c: string; k: string; n?: string; p?: string }
+/** c: the colour shown (a printer's SHOW SCREEN); k: the CMYK printed (MASTER); m: that CMYK on screen; p: a photo of it printed */
+export interface Swatch { c: string; k: string; n?: string; p?: string; m?: string }
 
 /** a swatch as the print floor names it: "0031 · C0 M75 Y100 K0" */
 export const swatchLabel = (s: Swatch) => (s.n ? `${s.n} · ${s.k}` : s.k);
@@ -53,12 +54,20 @@ declare global {
  */
 export const PaletteSource = createContext<string>(DTP_PALETTE);
 
+/**
+ * Whether the pages show a swatch's MASTER colour (m) and its printed-fabric photo (p). The
+ * charts keep both; the factory chose (2026-12-14) to show only the SHOW SCREEN colour.
+ */
+const SHOW_MASTER_AND_FABRIC = false;
+
 /** printers' own charts (JSON), fetched once each */
 const charts = new Map<string, Promise<Swatch[]>>();
 function loadChart(src: string): Promise<Swatch[]> {
   let p = charts.get(src);
   if (!p) {
-    p = fetch(src).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+    p = fetch(src)
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((pal: Swatch[]) => (SHOW_MASTER_AND_FABRIC ? pal : pal.map(({ m: _m, p: _p, ...s }) => s)));
     p.catch(() => charts.delete(src));
     charts.set(src, p);
   }
@@ -66,6 +75,19 @@ function loadChart(src: string): Promise<Swatch[]> {
 }
 
 /** loads the chart once and hands back the swatches: /designer/palette.js (the DTP chart), or `src` / the PaletteSource */
+/** a chart's swatches, once (the DTP chart when a printer's chart won't load), for code that needs them before a picker shows */
+export function loadPalette(src: string): Promise<Swatch[]> {
+  if (src !== DTP_PALETTE) return loadChart(src).catch(() => loadPalette(DTP_PALETTE));
+  if (window.AXIOM_PALETTE) return Promise.resolve(window.AXIOM_PALETTE);
+  return new Promise(res => {
+    const done = () => res(window.AXIOM_PALETTE ?? []);
+    let s = document.getElementById("axiom-palette") as HTMLScriptElement | null;
+    if (!s) { s = document.createElement("script"); s.id = "axiom-palette"; s.src = DTP_PALETTE; document.head.appendChild(s); }
+    s.addEventListener("load", done);
+    s.addEventListener("error", done);
+  });
+}
+
 export function usePalette(src?: string): Swatch[] {
   const ctx = useContext(PaletteSource);
   const from = src ?? ctx;

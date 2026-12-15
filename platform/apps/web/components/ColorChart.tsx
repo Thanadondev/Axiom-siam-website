@@ -14,7 +14,7 @@ export default function ColorChart({ src, title, note, labels, onClose }: {
   src: string;
   title: string;
   note?: string;
-  labels: { close: string; loading: string; pick: string; count: (n: number) => string };
+  labels: { close: string; loading: string; pick: string; count: (n: number) => string; master: string; show: string; fabric: string };
   onClose: () => void;
 }) {
   const palette = usePalette(src);
@@ -57,13 +57,29 @@ export default function ColorChart({ src, title, note, labels, onClose }: {
         </div>
         <div className="cc-foot" aria-live="polite">
           {on ? (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {on.p ? <img className="cc-photo" src={on.p} alt={swatchLabel(on)} /> : <span className="cc-chip" style={{ background: on.c }} />}
-              <b>{on.n}</b>
-              <span>{on.k}</span>
-              <span className="dim">{on.c.toUpperCase()}</span>
-            </>
+            <div className="cc-pick">
+              <b className="cc-num">{on.n ?? on.k}</b>
+              {/* 1 the CMYK sent to the printer, 2 how it comes out on this printer, 3 printed and pressed */}
+              <div className="cc-figs">
+                {on.m && (
+                  <figure className="cc-fig">
+                    <span className="cc-tile" style={{ background: on.m }} />
+                    <figcaption><b>{labels.master}</b><span>{on.k}</span></figcaption>
+                  </figure>
+                )}
+                <figure className="cc-fig">
+                  <span className="cc-tile" style={{ background: on.c }} />
+                  <figcaption><b>{on.m ? labels.show : on.k}</b><span>{on.c.toUpperCase()}</span></figcaption>
+                </figure>
+                {on.p && (
+                  <figure className="cc-fig">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img className="cc-tile" src={on.p} alt={swatchLabel(on)} />
+                    <figcaption><b>{labels.fabric}</b></figcaption>
+                  </figure>
+                )}
+              </div>
+            </div>
           ) : <span className="dim">{labels.pick}</span>}
         </div>
       </div>

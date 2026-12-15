@@ -40,6 +40,10 @@ export const PriceQuerySchema = z.object({
 });
 export type PriceQueryDto = z.infer<typeof PriceQuerySchema>;
 
+export const COLORS_NOT_APPROVED = "กรุณายืนยันสีก่อนสั่งผลิต: เมื่อสั่งผลิตแล้วจะเปลี่ยนสีไม่ได้";
+/** kept on the order's first status entry when the customer approved the colours */
+export const COLORS_APPROVED_NOTE = "ลูกค้ายืนยันสีแล้ว (สั่งผลิตแล้วเปลี่ยนสีไม่ได้)";
+
 export const CreateOrderSchema = z.object({
   designId: z.preprocess(emptyToUndef, z.string().uuid().optional()),
   designSnapshot: z.any().optional(), // frozen design state at order time
@@ -62,7 +66,14 @@ export const CreateOrderSchema = z.object({
   bib: BibDesignSchema.optional(),
   /** the bib's team logo, as the kit-asset upload returned it */
   logoUrl: z.preprocess(emptyToUndef, z.string().max(200).regex(/^\/uploads\/kit-assets\/logos\/[a-f0-9]{64}\.png$/, "โลโก้ไม่ถูกต้อง").optional()),
+  /**
+   * the customer approved the colours they chose on the web: once ordered, the colours can't be
+   * changed. Every order designed on the web needs it; one from the customer's own files doesn't
+   * (its colours are the file's).
+   */
+  colorsApproved: z.boolean().optional(),
 }).superRefine((d, ctx) => {
+  if (!d.fileId && d.colorsApproved !== true) ctx.addIssue({ code: "custom", path: ["colorsApproved"], message: COLORS_NOT_APPROVED });
   if (!!d.fileId !== !!d.product) ctx.addIssue({ code: "custom", path: ["fileId"], message: "สั่งผลิตด้วยไฟล์ ต้องแนบไฟล์ .zip และเลือกสินค้า" });
   if (d.fileId && d.designId) ctx.addIssue({ code: "custom", path: ["fileId"], message: "เลือกได้อย่างเดียว: ดีไซน์บนเว็บ หรือไฟล์ของคุณเอง" });
   if (d.bib && (d.fileId || d.designId)) ctx.addIssue({ code: "custom", path: ["bib"], message: "เลือกได้อย่างเดียว: ออกแบบเอี๊ยมบนเว็บ หรือไฟล์ของคุณเอง" });

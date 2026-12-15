@@ -43,6 +43,7 @@ function buildOrderBody(roster: typeof designerRoster, spec: { fabric: string; t
     lines: SIZES.filter(s => counts[s] > 0).map(s => ({ size: s, qty: counts[s] })),
     roster: rows,
     shippingAddressId: ADDRESS_ID,
+    colorsApproved: true, // the checkout's "the colours can't change after ordering" box
   };
 }
 

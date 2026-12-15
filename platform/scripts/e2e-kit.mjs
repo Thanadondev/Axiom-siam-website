@@ -121,7 +121,7 @@ async function main() {
   const addr = await api("/auth/addresses", { method: "POST", token, body: { recipient: "ทีมทดสอบ", phone: "0800000000", line1: "1 ถนนทดสอบ", province: "กรุงเทพฯ", postalCode: "10110", isDefault: true } });
   if (!check("เพิ่มที่อยู่", addr.ok, JSON.stringify(addr.data))) return finish();
   const order = await api("/orders", { method: "POST", token, body: {
-    designId: design.data.id, fabric: "mesh", trim: "full", reversible: false,
+    designId: design.data.id, fabric: "mesh", trim: "full", reversible: false, colorsApproved: true,
     lines: [{ size: "M", qty: 1 }, { size: "L", qty: 1 }],
     roster: [{ playerName: "SOMCHAI", number: "10", size: "L", qty: 1 }, { playerName: "ANAN", number: "7", size: "M", qty: 1 }],
     shippingAddressId: addr.data.id, note: "E2E kit",

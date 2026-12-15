@@ -352,7 +352,27 @@ describe("colour", () => {
     expect(inkText("#f26522", undefined, "starjet4h")).toBe("C0 M75 Y100 K0");
     // a printer without its own chart yet
     expect(inkText("#f26522", undefined, "fox2h")).toBe("0031  C0 M75 Y100 K0");
+  });
+
+  it("the STARJET2H has its own chart too (P2.ai): the same MASTER recipes, coming out as that printer shows them", async () => {
+    const { chartNumber, inkText } = await import("./color");
+    // Y100 comes out #ffe100 on it (#ffe900 on the STARJET4H); 0171's C100 M50 a brighter blue
+    expect(ink("#ffe100", undefined, "starjet2h")).toEqual({ hex: "#ffe100", cmyk: [0, 0, 100, 0], onChart: true });
+    expect(inkText("#0f4497", undefined, "starjet2h")).toBe("0171  C100 M50 Y0 K0");
+    expect(chartNumber("#0f4497", "starjet2h")).toBe("0171");
+    // a STARJET4H colour it does not show: off its chart
+    expect(ink("#18235c", undefined, "starjet2h").onChart).toBe(false);
     expect(ink("#ffe900", undefined, "fox2h").onChart).toBe(false);
+  });
+
+  it("the FOX4H has its own chart (Fox4h.ai): the same MASTER recipes, its deep colours deeper", async () => {
+    const { chartNumber, inkText } = await import("./color");
+    expect(ink("#ffe900", undefined, "fox4h")).toEqual({ hex: "#ffe900", cmyk: [0, 0, 100, 0], onChart: true });
+    expect(inkText("#1f3387", undefined, "fox4h")).toBe("0171  C100 M50 Y0 K0");
+    // 0146 and 0147 round to one screen colour on it: 0147 is shown a step off, so each keeps its recipe
+    expect(chartNumber("#1c1826", "fox4h")).toBe("0146");
+    expect(inkText("#1c1827", undefined, "fox4h")).toBe("0147  C100 M100 Y55 K0");
+    expect(ink("#203a92", undefined, "fox4h").onChart).toBe(false);
   });
 });
 
@@ -448,6 +468,15 @@ describe("the job package", () => {
     const none = await images();
     expect(await images({ left: png })).toBeGreaterThan(none);
     expect(await images({ left: png, right: new Uint8Array(png) })).toBeGreaterThan(await images({ left: png }));
+  }, 30_000);
+
+  it("a printer with its own chart: its colours print as its MASTER CMYK, and the cut line's grey is no off-chart colour", async () => {
+    // AX-261215-8IJY, ordered through the web on the FOX4H: 0147 and its twin 0146, 0001, 0330, 0171
+    const side = { body: "#1c1827", pattern: "plain" as const, ink: "#ffe900", inkOutline: "#1c1826", rib: { neck: "#e2d7ce", arm: "#222221", hem: "#222221" } };
+    const job = await buildBibJob(design({ printer: "fox4h", product: "bib_n", sides: [side] }), { ref: "AX-261215-T1", date: new Date() });
+    expect(job.offChart).toEqual([]);
+    const content = await pageContent(unzipSync(job.zip)[`${job.name}/M/01 No.2 SORA_ol.pdf`]);
+    for (const k of ["1 1 0.55 0 k", "1 1 0.6 0 K", "0 0 1 0 k", "0.05 0.075 0.1 0.05 k"]) expect(content).toContain(`\n${k}\n`);
   }, 30_000);
 
   it("a normal bib: front and back only; off-chart colours reported", async () => {

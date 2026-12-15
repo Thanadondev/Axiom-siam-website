@@ -2,7 +2,9 @@
 A printer's own colour chart, from the factory's Illustrator file of it (e.g.
 ST4h.ai for the STARJET4H), as the website's colour data:
 
-  apps/web/public/designer/palettes/<printer>.json      the swatches the bib designer offers
+  apps/web/public/designer/palettes/<printer>.json      the swatches the bib designer offers: n its number, c its
+                                                        SHOW SCREEN colour, k its MASTER CMYK, m that CMYK as
+                                                        Illustrator shows it, p its photo
   apps/web/public/designer/palettes/<printer>/NNNN.jpg  each one as printed (the hover photo)
   apps/api/src/bibs/charts/<printer>.json               screen colour -> the CMYK the print files use
 
@@ -25,6 +27,9 @@ So a customer picks a colour as it really comes out, and the print file carries 
 that makes it.
 
 Usage (from platform/):  python scripts/printer-chart.py "../Color charts/ST4h.ai" starjet4h
+A chart whose SHOW SCREEN squares carry no numbers (P2.ai, the STARJET2H's) takes them from a chart
+laid out the same, by where each square is:
+                         python scripts/printer-chart.py "../Color charts/P2.ai" starjet2h "../Color charts/ST4h.ai"
 Needs PyMuPDF (fitz), Pillow, numpy, and libzstd (Git for Windows has it; else set ZSTD_DLL).
 """
 import base64
@@ -43,6 +48,7 @@ from PIL import Image, ImageCms
 sys.stdout.reconfigure(encoding="utf-8")
 HERE = Path(__file__).resolve().parent.parent  # platform/
 src, printer = Path(sys.argv[1]), sys.argv[2]
+numbers_like = Path(sys.argv[3]) if len(sys.argv) > 3 else None
 doc = fitz.open(src)
 page = doc[0]
 CMYK_TEXT = re.compile(r"C([\d.]+) M([\d.]+) Y([\d.]+) K([\d.]+)")
@@ -70,11 +76,24 @@ def screen(cmyk):
 
 # ---------- SHOW SCREEN: the visible squares and the numbers under them
 content = page.read_contents().decode("latin1")
-fills = [tuple(pct(float(v)) for v in m) for m in re.findall(
-    r"([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)\s+scn\s+(?:/GS\d+ gs\s+)?[\d.-]+ [\d.-]+ [\d.-]+ [\d.-]+ re", content)]
+# each square takes the fill set last: two squares in a row of one colour share one `scn` (P2.ai);
+# only filled rectangles count (Fox4h.ai clips its photo with a `re W n`)
+fills, cur = [], None
+for m in re.finditer(r"([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)\s+scn\b|[\d.-]+ [\d.-]+ [\d.-]+ [\d.-]+ re\s+f\b", content):
+    if m.group(1) is not None:
+        cur = tuple(pct(float(v)) for v in m.groups())
+    else:
+        fills.append(cur)
 squares = [d["rect"] for d in page.get_drawings() if d.get("fill") is not None and d["rect"].width > 50]
 labels = [(w[0], w[1], w[4]) for w in page.get_text("words") if re.fullmatch(r"\d{4}", w[4])]
-assert len(fills) == len(squares) == len(labels), (len(fills), len(squares), len(labels))
+if not labels and numbers_like:
+    # no numbers under the squares: the other chart's, square by square at the same place
+    like = fitz.open(numbers_like)[0]
+    like_sq = [d["rect"] for d in like.get_drawings() if d.get("fill") is not None and d["rect"].width > 50]
+    assert sorted((round(r.x0), round(r.y0)) for r in like_sq) == sorted((round(r.x0), round(r.y0)) for r in squares), \
+        f"{numbers_like.name}'s squares are not where {src.name}'s are"
+    labels = [(w[0], w[1], w[4]) for w in like.get_text("words") if re.fullmatch(r"\d{4}", w[4])]
+assert None not in fills and len(fills) == len(squares) == len(labels), (len(fills), len(squares), len(labels))
 show = {}
 for fill, sq in zip(fills, squares):
     # its number starts just inside the square's bottom edge, at its left
@@ -188,7 +207,10 @@ for k, (_, rgb, name) in enumerate(rasters):
             t = px[max(0, round(y0)):round(y0 + rh), round(x0):round(x0 + cw)]
             on = np.abs(t - c).max(2) < 40
             ys = np.flatnonzero(on.mean(1) > 0.8)
-            ys = ys[: np.argmax(np.diff(np.r_[ys, 10**6]) > 3) + 1]  # the first run: the square, not the label
+            # the longest run: the square, not the label under it, nor a sliver of paper above a pale
+            # grey one (Fox4h.ai 0330)
+            runs = np.split(ys, np.flatnonzero(np.diff(ys) > 3) + 1)
+            ys = max(runs, key=len)
             xs = np.flatnonzero(on[ys[0]:ys[-1] + 1].mean(0) > 0.8)
             top, left = max(0, round(y0)) + ys[0] + 2, round(x0) + xs[0] + 2
             side = min(ys[-1] - ys[0], xs[-1] - xs[0]) - 4
@@ -206,10 +228,21 @@ pics = web.parent / printer
 api = HERE / "apps" / "api" / "src" / "bibs" / "charts" / f"{printer}.json"
 pics.mkdir(parents=True, exist_ok=True)
 api.parent.mkdir(parents=True, exist_ok=True)
-swatches = []
+swatches, taken, owner = [], {}, {}
 for n in numbers:
     photos[n].save(pics / f"{n}.jpg", quality=95, subsampling=0, optimize=True)
-    swatches.append({"n": n, "c": screen(show[n]), "k": master[n], "p": f"/designer/palettes/{printer}/{n}.jpg"})
+    mc = tuple(float(v) for v in CMYK_TEXT.fullmatch(master[n]).groups())
+    c = screen(show[n])
+    if c in taken and taken[c] != master[n]:
+        # two recipes a hair apart that round to one screen colour (Fox4h.ai 0146/0147): the site
+        # knows a swatch by its colour, so the later one moves one step, which no eye can see
+        rgb_ = [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+        c = next(h for d in (1, -1) for q in (2, 1, 0) if 0 <= rgb_[q] + d <= 255
+                 and (h := "#" + "".join("%02x" % (v + d if i == q else v) for i, v in enumerate(rgb_))) not in taken)
+        print(f"note: {n} rounds to the same screen colour as {owner[screen(show[n])]}; shown as {c}")
+    taken.setdefault(c, master[n])
+    owner.setdefault(c, n)
+    swatches.append({"n": n, "c": c, "k": master[n], "m": screen(mc), "p": f"/designer/palettes/{printer}/{n}.jpg"})
 with io.open(web, "w", encoding="utf-8", newline="\n") as f:
     f.write("[\n" + ",\n".join(json.dumps(s) for s in swatches) + "\n]\n")
 colors, nums = {}, {}

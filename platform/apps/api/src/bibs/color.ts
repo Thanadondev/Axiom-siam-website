@@ -1,6 +1,8 @@
 import UPNG from "@pdf-lib/upng";
 import CHART from "./dtp-chart.json";
 import STARJET4H from "./charts/starjet4h.json";
+import STARJET2H from "./charts/starjet2h.json";
+import FOX4H from "./charts/fox4h.json";
 import FACTORY from "./factory-cmyk.json";
 
 /**
@@ -16,7 +18,7 @@ export type Cmyk = [number, number, number, number]; // 0–100 each
 type Chart = { colors: Record<string, string>; numbers?: Record<string, string> };
 const chart = (CHART as Chart).colors;
 /** the printers with a chart of their own (bibs/design.ts PRINTERS); the others print from the DTP chart */
-const CHARTS: Record<string, Chart> = { starjet4h: STARJET4H as Chart };
+const CHARTS: Record<string, Chart> = { starjet4h: STARJET4H as Chart, starjet2h: STARJET2H as Chart, fox4h: FOX4H as Chart };
 const chartOf = (printer?: string): Chart => (printer && CHARTS[printer]) || (CHART as Chart);
 
 /** the swatch's number on the paper chart ("0031") the colour was picked from, for the team to find it */

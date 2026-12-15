@@ -1,0 +1,187 @@
+[
+ {
+  "printer": "St4h",
+  "job": "HL-411",
+  "dir": "Z:/@print/St4h/Print HL-411(St4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "first": "001_L_1.ai"
+ },
+ {
+  "printer": "St4h",
+  "job": "HK-516",
+  "dir": "Z:/@print/St4h/Print HK-516(St4h)",
+  "sets": [
+   "-"
+  ],
+  "first": "001_M_18.ai"
+ },
+ {
+  "printer": "St4h",
+  "job": "HK-496",
+  "dir": "Z:/@print/St4h/Print HK-496(St4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "first": "001_L_6.ai"
+ },
+ {
+  "printer": "St4h",
+  "job": "HJ-049",
+  "dir": "Z:/@print/St4h/Print HJ-049(St4h)",
+  "sets": [
+   "-"
+  ],
+  "first": "001_L_1.ai"
+ },
+ {
+  "printer": "St4h",
+  "job": "HL-423",
+  "dir": "Z:/@print/St4h/Print HL-423(St4h)",
+  "sets": [
+   "-"
+  ],
+  "first": "001_L_94_REN.ai"
+ },
+ {
+  "printer": "Fox2h",
+  "job": "HL-081",
+  "dir": "Z:/@print/Fox2h/Print HL-081(Fox2h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "first": "M_10pcs.ai"
+ },
+ {
+  "printer": "Fox2h",
+  "job": "HL-077",
+  "dir": "Z:/@print/Fox2h/Print HL-077(Fox2h)",
+  "sets": [
+   "-"
+  ],
+  "first": "001_M_37_SHUNSEI.ai"
+ },
+ {
+  "printer": "Fox2h",
+  "job": "HK-525",
+  "dir": "Z:/@print/Fox2h/Print HK-525(Fox2h)",
+  "sets": [
+   "-"
+  ],
+  "first": "001_M_23_M.haruka.ai"
+ },
+ {
+  "printer": "Fox2h",
+  "job": "HJ-490",
+  "dir": "Z:/@print/Fox2h/Print HJ-490(Fox2h)",
+  "sets": [
+   "-"
+  ],
+  "first": "M_19.ai"
+ },
+ {
+  "printer": "Fox2h",
+  "job": "HJ-481",
+  "dir": "Z:/@print/Fox2h/Print HJ-481(Fox2h)",
+  "sets": [
+   "-"
+  ],
+  "first": "M_11.ai"
+ },
+ {
+  "printer": "Fox4h",
+  "job": "HL-405",
+  "dir": "Z:/@print/Fox4h/Print HL-405(Fox4h)",
+  "sets": [
+   "-"
+  ],
+  "first": "001_M_61_SUZUNE.ai"
+ },
+ {
+  "printer": "Fox4h",
+  "job": "HJ-489",
+  "dir": "Z:/@print/Fox4h/Print HJ-489(Fox4h)",
+  "sets": [
+   "-"
+  ],
+  "first": "M_71.ai"
+ },
+ {
+  "printer": "Fox4h",
+  "job": "HI-122",
+  "dir": "Z:/@print/Fox4h/Print HI-122(Fox4h)",
+  "sets": [
+   "-"
+  ],
+  "first": "001_M_30_SORATADA.ai"
+ },
+ {
+  "printer": "Fox4h",
+  "job": "HH-433",
+  "dir": "Z:/@print/Fox4h/Print HH-433(Fox4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "first": "001_S_31.ai"
+ },
+ {
+  "printer": "Fox4h",
+  "job": "HI-060",
+  "dir": "Z:/@print/Fox4h/Print HI-060(Fox4h)",
+  "sets": [
+   "A",
+   "B"
+  ],
+  "first": "S_68.ai"
+ },
+ {
+  "printer": "P2",
+  "job": "HL-446",
+  "dir": "Z:/@print/P2/Print HL-446(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "first": "001_L_25_SHOTA.ai"
+ },
+ {
+  "printer": "P2",
+  "job": "HL-073",
+  "dir": "Z:/@print/P2/Print HL-073(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "first": "001_L_71_SHION.ai"
+ },
+ {
+  "printer": "P2",
+  "job": "HL-068",
+  "dir": "Z:/@print/P2/Print HL-068(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "first": "001_M_14.ai"
+ },
+ {
+  "printer": "P2",
+  "job": "HL-017",
+  "dir": "Z:/@print/P2/Print HL-017(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "first": "001_M_29.ai"
+ },
+ {
+  "printer": "P2",
+  "job": "HK-523",
+  "dir": "Z:/@print/P2/Print HK-523(P2pp)",
+  "sets": [
+   "-"
+  ],
+  "first": "001_L_38_SAYA.ai"
+ }
+]

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Param, Post, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Header, Param, Post, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
@@ -6,7 +6,35 @@ import { Public, Roles } from "../auth/decorators";
 import { RateLimit, RateLimitGuard } from "../common/rate-limit.guard";
 import { BibJobService } from "./bib-jobs.service";
 import { kitBibDesign, kitLogoUrl, kitOnBib } from "./kit";
-import { BIB_SIZES } from "./template";
+import { BIB_SIZES, piecesFor } from "./template";
+import { PATTERNS } from "./design";
+import { libraryIndex, type LibraryEntry } from "./library";
+import { patternShapes } from "./draw";
+import { parsePath, pathData, type Seg } from "./path";
+
+/**
+ * Every pattern on the M front, for the bib designer's pattern buttons: the cut line and the
+ * pattern's shapes as SVG path data (mm), drawn by the same code as the print files; and the
+ * patterns from real jobs (their pictures are the web's /designer/bib-library/<id>.jpg).
+ */
+/** path data to the whole mm: plenty for a button a few dozen pixels wide, and a fraction of the size */
+const roughData = (segs: Seg[]) => segs.map(s => s.op === "Z" ? "Z"
+  : s.op === "C" ? `C${[s.x1, s.y1, s.x2, s.y2, s.x, s.y].map(Math.round).join(" ")}`
+  : `${s.op}${Math.round(s.x)} ${Math.round(s.y)}`).join("");
+
+let previews: { w: number; h: number; cut: string; patterns: Record<string, string>; library: LibraryEntry[] } | null = null;
+function patternPreviews() {
+  if (previews) return previews;
+  const p = piecesFor("M", "A").front;
+  const cut = parsePath(p.cut);
+  const patterns: Record<string, string> = {};
+  for (const id of PATTERNS) {
+    if (id === "plain") continue;
+    patterns[id] = patternShapes(p, { pattern: id, patternColor: "#000000" }, cut, "front")
+      .map(s => (s.kind === "path" ? roughData(s.segs) : "")).join("");
+  }
+  return (previews = { w: p.w, h: p.h, cut: pathData(cut), patterns, library: libraryIndex() });
+}
 
 const SheetSchema = z.object({
   design: z.unknown().optional(),
@@ -24,6 +52,13 @@ const SheetSchema = z.object({
 @Controller("bibs")
 export class BibsController {
   constructor(private readonly bibs: BibJobService) {}
+
+  @Public()
+  @Get("patterns")
+  @Header("Cache-Control", "public, max-age=300")
+  patterns() {
+    return patternPreviews();
+  }
 
   @Public()
   @UseGuards(RateLimitGuard)

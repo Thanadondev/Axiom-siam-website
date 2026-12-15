@@ -7,6 +7,7 @@ import CheckoutScene, { type CheckoutPhase } from "../../components/CheckoutScen
 import PayPanel from "../../components/PayPanel";
 import { useAuth } from "../../lib/auth-context";
 import VerifyEmailNotice from "../../components/VerifyEmailNotice";
+import ColorApproval from "../../components/ColorApproval";
 import { apiFetch } from "../../lib/api";
 import { parseOrderDraft, linesFromQty, emptyQty, DRAFT_KEY, SIZES, JERSEY_SIZES, type RosterRow, type Size } from "../../lib/order-draft";
 import { designerBib as designerBibOf } from "../../lib/designer-doc";
@@ -52,6 +53,9 @@ function Checkout() {
   const [step, setStep] = useState<Step>(0);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  // ordering pops up "the colours can't change once ordered": the order goes only from its confirm button
+  const [approving, setApproving] = useState(false);
+  const closeApproval = useCallback(() => setApproving(false), []);
   const [order, setOrder] = useState<{ id: string; orderNo: string } | null>(null);
   const [payEnabled, setPayEnabled] = useState(false);
   const [paid, setPaid] = useState(false);
@@ -157,9 +161,12 @@ function Checkout() {
     setStep(s => (s < 2 ? ((s + 1) as Step) : s));
   }
 
-  async function place() {
+  /** `approved`: from the colour approval's confirm button; otherwise it pops up first */
+  async function place(approved = false) {
     setErr("");
     if (!addrId || totalQty === 0 || rosterOver) return;
+    if (!approved) { setApproving(true); return; }
+    setApproving(false);
     setBusy(true);
     try {
       const res = await apiFetch<{ id: string; orderNo: string }>("/orders", {
@@ -173,6 +180,7 @@ function Checkout() {
           roster: roster.filter(r => r.playerName || r.number).map(r => ({ ...r, qty: 1 })),
           shippingAddressId: addrId,
           note,
+          colorsApproved: true,
         }),
       });
       setOrder(res);
@@ -201,8 +209,8 @@ function Checkout() {
       <Shell>
         <div className="ax-ck-empty">
           <h1 className="ax-display">ยังไม่ได้เลือกเสื้อ</h1>
-          <p className="ax-psub">เลือกทรงและออกแบบที่ราวเสื้อก่อน แล้วกดสั่งผลิตจากหน้าแบบ</p>
-          <Link className="ax-btn solid sq" href="/shop">ไปที่ราวเสื้อ</Link>
+          <p className="ax-psub">ออกแบบเอี๊ยมก่อน แล้วกดสั่งผลิตจากหน้าออกแบบ</p>
+          <Link className="ax-btn solid sq" href="/order/bib">ไปออกแบบเอี๊ยม</Link>
         </div>
       </Shell>
     );
@@ -351,6 +359,7 @@ function Checkout() {
           )}
 
           {err && <p className="ax-err" role="alert">{err}</p>}
+          <ColorApproval open={approving} onBack={closeApproval} onConfirm={() => place(true)} />
           {step === 2 && <VerifyEmailNotice />}
 
           {step < 3 && (
@@ -359,7 +368,7 @@ function Checkout() {
               {step < 2 ? (
                 <button type="button" className="ax-btn solid sq" onClick={next} disabled={step === 0 && totalQty === 0}>ต่อไป</button>
               ) : (
-                <button type="button" className="ax-btn solid sq" onClick={place} disabled={busy || !bd || !addrId || rosterOver || !user.isVerified}>
+                <button type="button" className="ax-btn solid sq" onClick={() => place()} disabled={busy || !bd || !addrId || rosterOver || !user.isVerified}>
                   {busy ? "กำลังสร้างออเดอร์…" : `ยืนยันสั่งผลิต${bd ? ` · ${baht(bd.total)}` : ""}`}
                 </button>
               )}
@@ -379,7 +388,7 @@ function Shell({ children, back }: { children: React.ReactNode; back?: string })
   return (
     <div className="ax ax-studio">
       <header className="ax-sbar">
-        <Link href="/shop" className="ax-sbrand" aria-label="กลับไปที่ราวเสื้อ">
+        <Link href="/" className="ax-sbrand" aria-label="กลับไปหน้าแรก">
           <span>A</span><span>AXIOM / CHECKOUT</span>
         </Link>
         <div className="ax-sbar-right">
