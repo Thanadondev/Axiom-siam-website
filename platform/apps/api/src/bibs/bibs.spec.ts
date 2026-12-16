@@ -488,7 +488,7 @@ describe("the job package", () => {
   }, 30_000);
 });
 
-describe("the kit studio's basketball singlet, on the bib template", async () => {
+describe("the kit studio's bib", async () => {
   const { kitBibDesign, kitRoster, kitOnBib } = await import("./kit");
   const snap = (over: Record<string, unknown> = {}) => ({
     kind: "kit-studio" as const, kit: "bib",
@@ -501,7 +501,7 @@ describe("the kit studio's basketball singlet, on the bib template", async () =>
     expect(kitOnBib(snap())).toBe(true);
     expect(kitOnBib(snap({ kit: "striker" }))).toBe(false);
     const d = BibDesignSchema.parse(kitBibDesign(snap(), [{ name: "TANAKA", number: "7", size: "M" }]));
-    expect(d).toMatchObject({ product: "bib_n", font: "classic", logoLeft: true, axiomMark: true, kit: { id: "bib", code: "BK-03", fabric: "B1" } });
+    expect(d).toMatchObject({ product: "bib_n", font: "classic", logoLeft: true, axiomMark: true, kit: { id: "bib", fabric: "B1" } });
     expect(d.sides[0]).toEqual({ body: "#ed1c24", pattern: "diagonal", patternColor: "#ffc20e", ink: "#ffffff", rib: { neck: "#ffc20e", arm: "#ffc20e", hem: "#ed1c24" } });
     expect(d.show).toMatchObject({ frontTeam: false, frontLogo: true });
     const plain = kitBibDesign(snap({ trim: "none", pattern: "hoops" }), []).sides[0];
@@ -523,6 +523,7 @@ describe("the kit studio's basketball singlet, on the bib template", async () =>
     expect(kitBibDesign(snap({ sideB: b }), []).product).toBe("bib_n"); // side B only counts when made reversible
     const job = await buildBibJob(d, { ref: "AX-261116-R1", date: new Date(2026, 10, 16) });
     const z = unzipSync(job.zip);
+    expect(job.name).toBe("AX-261116-R1 R-bib (M)");
     expect(Object.keys(z).filter(k => k.endsWith("_ol.pdf"))).toHaveLength(1);
     expect(JSON.parse(strFromU8(z[`${job.name}/${job.name}_design.json`])).design.product).toBe("bib_r");
   }, 30_000);
@@ -533,7 +534,7 @@ describe("the kit studio's basketball singlet, on the bib template", async () =>
     expect(kitRoster(snap(), [{ size: "XL", qty: 2, roster: [] }])).toEqual([{ name: "SOMCHAI", number: "23", size: "XL" }, { name: "SOMCHAI", number: "23", size: "XL" }]);
   });
 
-  it("draws the kit's pattern as the 3D singlet does, the back mirrored; the logo left, the number right", () => {
+  it("draws the kit's pattern as the 3D bib does, the back mirrored; the logo left, the number right", () => {
     const d = BibDesignSchema.parse(kitBibDesign(snap(), [{ name: "A", number: "7", size: "M" }]));
     const p = piecesFor("M", "A");
     const stripe = (part: "front" | "back") => drawPiece(p[part], part, d.sides[0], art).find(s => s.kind === "path" && s.fill === "#ffc20e" && s.clip)!;
@@ -548,15 +549,15 @@ describe("the kit studio's basketball singlet, on the bib template", async () =>
     expect(logo.x + logo.w / 2).toBeLessThan(p.front.w / 2);
   });
 
-  it("builds the job: Axiom mark in one colour, named by the kit", async () => {
+  it("builds the job: Axiom mark in one colour, named as any bib", async () => {
     const job = await buildBibJob(kitBibDesign(snap(), [{ name: "TANAKA", number: "7", size: "M" }]), { ref: "AX-261111-K1", date: new Date(2026, 10, 11) });
-    expect(job.name).toBe("AX-261111-K1 BK-03 (M)");
+    expect(job.name).toBe("AX-261111-K1 N-bib (M)");
     const z = unzipSync(job.zip);
     const pdf = await PDFDocument.load(z[`${job.name}/M/01 No.7 TANAKA_ol.pdf`]);
     expect(pdf.getPageCount()).toBe(1);
     expect(job.offChart).toEqual([]);
     const json = JSON.parse(strFromU8(z[`${job.name}/${job.name}_design.json`]));
-    expect(json.design.kit).toMatchObject({ id: "bib", code: "BK-03" });
+    expect(json.design.kit).toEqual({ id: "bib", fabric: "B1" });
   }, 30_000);
 });
 

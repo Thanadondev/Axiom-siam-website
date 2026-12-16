@@ -29,7 +29,7 @@ export interface KitCut {
   sleeves: "short" | "none" | "long";
   /** "hood" = a hoodie, "waist" = shorts / pants (an elastic waistband, no neck), "zip" = a zip-up warm-up top */
   neck: "crew" | "v" | "polo" | "hood" | "waist" | "zip";
-  /** torso half-width multiplier — basketball runs loose, running tight */
+  /** torso half-width multiplier — the bib runs loose, running tight */
   fit: number;
   /** torso length multiplier */
   length: number;
@@ -59,7 +59,7 @@ export interface Kit {
   /** the trim levels that make sense for it, with labels in its own words */
   trims?: { id: TrimId; label: string }[];
   code: string;
-  /** priced as another product: the basketball singlet is cut on the bib template, so it is a normal bib (N-bib) */
+  /** priced as another product: the bib is a normal bib (N-bib) */
   priceAs?: "bib_n";
   /** can also be made reversible, two sides (R-bib): the bib kit */
   reversible?: boolean;
@@ -125,11 +125,11 @@ export const KITS: Kit[] = [
     garment: "jersey",
     priceAs: "bib_n",
     reversible: true,
-    code: "BK-03",
-    name: "เสื้อบาสเกตบอล",
+    code: "CB-005",
+    name: "เอี๊ยม (Bib)",
     en: "Bib",
     note: "ทรงหลวม เบอร์ใหญ่ เห็นชัดจากอัฒจันทร์",
-    deck: "เสื้อบาสทรงหลวม ขอบคอและวงแขนตัดสีได้ เบอร์ขนาดใหญ่ทั้งหน้าและหลัง",
+    deck: "เอี๊ยมทีมทรงหลวม ทำหน้าเดียวหรือกลับด้านได้ ขอบคอและวงแขนตัดสีได้ เบอร์ขนาดใหญ่ทั้งหน้าและหลัง",
     // cut on the factory's bib pattern (CB-005): a deep round (U) neck
     cutLabel: "คอกลมลึก แขนกุด ตัวยาว", cutEn: "Scoop neck, sleeveless, long body", cutJa: "Uネック・ノースリーブ・ロング丈",
     cut: { sleeves: "none", neck: "crew", fit: 1.1, length: 1.08 },
@@ -344,7 +344,7 @@ export function kitParts(kit: Kit): { id: PartId; label: string; hint: string }[
   });
 }
 
-/** kits renamed: the old id still finds the kit (the basketball singlet was "rim") */
+/** kits renamed: the old id still finds the kit (the bib was "rim") */
 const RENAMED: Record<string, string> = { rim: "bib" };
 
 export function kitById(id: string | null | undefined): Kit | undefined {

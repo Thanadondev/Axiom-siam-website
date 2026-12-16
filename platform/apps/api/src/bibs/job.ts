@@ -102,7 +102,7 @@ export async function buildBibJob(input: unknown, meta: SheetMeta & { logoPng?: 
   const sponsors = sponsorArt(meta.sponsorPngs, PRINT_LOGO_PX);
   const groups = bySize(d.roster);
   const counts = Object.fromEntries(groups.map(([z, rows]) => [z, rows.length])) as Partial<Record<BibSize, number>>;
-  const name = jobFolderName({ orderNo: meta.ref, product: d.kit ? d.kit.code : d.product, sizes: groups.map(([z]) => z), team: d.team || null });
+  const name = jobFolderName({ orderNo: meta.ref, product: d.product, sizes: groups.map(([z]) => z), team: d.team || null });
   const files: Record<string, Uint8Array> = {};
   const offChart = new Set<string>();
   let preview: Uint8Array | undefined;
@@ -129,7 +129,7 @@ export async function buildBibJob(input: unknown, meta: SheetMeta & { logoPng?: 
   const list: (string | number)[][] = [["No.", "Name", "Number", "Size"]];
   groups.forEach(([size, rows]) => rows.forEach(r => list.push([list.length, r.name, r.number, SIZE_NAME[size]])));
   list.push([], ["Size", "Qty"], ...groups.map(([z, rows]) => [SIZE_NAME[z], rows.length] as (string | number)[]), ["Total", d.roster.length]);
-  files[`${name}/${name}.xlsx`] = xlsx(safeName(d.team || d.kit?.name || "Bibs", 31), list, [8, 24, 10, 12]);
+  files[`${name}/${name}.xlsx`] = xlsx(safeName(d.team || "Bibs", 31), list, [8, 24, 10, 12]);
   files[`${name}/${name}_design.json`] = new TextEncoder().encode(JSON.stringify({ template: TEMPLATE.code, ref: meta.ref, design: d, offChart: [...offChart], ...(tf.note ? { notes: [tf.note] } : {}) }, null, 2));
 
   const zip = zipSync(files, { level: 6 });

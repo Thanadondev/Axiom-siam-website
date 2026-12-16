@@ -110,7 +110,7 @@ export function pngSize(png: Uint8Array): { w: number; h: number } {
 }
 
 /**
- * The kit studio's patterns as its 3D singlet paints them (lib/jersey3d.ts, the
+ * The kit studio's patterns as its 3D bib paints them (lib/jersey3d.ts, the
  * torso shader), in that model's units: half-width W at the chest, `top` the
  * shoulder line, H from shoulder to hem. Mapped onto the piece by its width and
  * height; seen from behind the back is mirrored, as the shader's x is the body's.

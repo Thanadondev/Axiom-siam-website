@@ -138,7 +138,7 @@ export function orderSheetSvg(d: BibDesign, art: Art, size: BibSize, counts: Par
 
   // ---- header
   out.push({ kind: "path", segs: box(0, 0, W, 92), fill: RED });
-  const product = d.kit ? `${d.kit.name} ${d.kit.code}` : reversible ? "Reversible Bibs" : "Normal Bibs";
+  const product = reversible ? "Reversible Bibs" : "Normal Bibs";
   label(`${meta.ref} ${d.team || ""} ${product} ${SIZE_NAME[size]} size`.replace(/\s+/g, " "), 34, { x: 28, cy: 46 }, "#ffffff", out);
   label(`${meta.date.getFullYear()}.${meta.date.getMonth() + 1}.${meta.date.getDate()}`, 34, { right: W - 28, cy: 46 }, "#ffffff", out);
   label("Colours on screen may differ slightly from the printed bib.", 18, { x: 28, cy: 122 }, INK, out);

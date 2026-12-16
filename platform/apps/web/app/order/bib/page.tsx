@@ -37,7 +37,7 @@ import { readRoster, numberedLines, countBySize, BIB_SIZES, BIB_SIZE_LABEL, NAME
  * colour pickers offer the chart of the one picked (lib/printers.ts).
  */
 
-/** the bib's 3D model: the kit studio's basketball singlet, cut on the same template (CB-005) */
+/** the bib's 3D model: the kit studio's bib, cut on the same template (CB-005) */
 const BIB_KIT = kitById("bib")!;
 /** how the print pieces lie on that model (the API's bibs/draw.ts KIT), until the drawn pieces bring it */
 const KIT_MAP: PrintMap = { W: 1.171, top: 1.45, H: 2.7293 };

@@ -41,8 +41,8 @@ export const FILE_PRODUCTS = ["bib_n", "bib_r"] as const;
 export type FileProduct = (typeof FILE_PRODUCTS)[number];
 
 /**
- * the storefront kits that aren't priced as jerseys (apps/web/lib/kits.ts). The basketball
- * singlet (bib) is cut on the bib template (CB-005), so it is a normal bib at the bib's price.
+ * the storefront kits that aren't priced as jerseys (apps/web/lib/kits.ts). The bib
+ * (cut on CB-005) is a normal bib at the bib's price.
  */
 const KIT_GARMENT: Record<string, Garment> = { warmup: "hoodie", stride: "shorts", tempo: "piste", tempozip: "piste_zip", track: "pants", bib: "bib_n", rim: "bib_n" }; // rim: the bib kit's old name (/shop/rim)
 

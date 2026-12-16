@@ -188,7 +188,7 @@ export class BibJobService {
     let design: BibDesign, logoUrl: string | undefined;
     if (isBibSnapshot(snap)) { design = snap.design; logoUrl = snap.logoUrl; }
     else if (kitOnBib(snap)) {
-      // a kit from the kit studio cut on the bib template (the basketball singlet): its pieces are the order's lines and names
+      // the kit studio's bib: its pieces are the order's lines and names
       design = kitBibDesign(snap, kitRoster(snap, o.items));
       logoUrl = kitLogoUrl(snap);
     } else throw new BadRequestException("ออเดอร์นี้ไม่ได้ออกแบบบนเว็บ");
