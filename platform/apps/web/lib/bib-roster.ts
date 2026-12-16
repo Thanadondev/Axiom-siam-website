@@ -14,7 +14,7 @@ export const BIB_SIZE_LABEL: Record<BibSize, string> = {
 };
 
 export interface BibRow { name: string; number: string; size: BibSize }
-export interface RosterRead { rows: BibRow[]; errors: { line: number; text: string; why: "size" | "number" | "name"; /** a name's length as counted (Thai vowels and tone marks count) */ len?: number }[] }
+export interface RosterRead { rows: BibRow[]; errors: { line: number; text: string; why: "size" | "number" | "name"; /** a name's length as counted (Thai vowels and tone marks count) */ len?: number }[]; /** the text's line each row came from, from 0 */ lines: number[] }
 
 export const NAME_MAX = 20;
 
@@ -36,6 +36,7 @@ const HEADER = /^(name|names|no\.?|number|size|ชื่อ|เบอร์|ไ�
 
 export function readRoster(text: string): RosterRead {
   const rows: BibRow[] = [];
+  const lines: number[] = [];
   const errors: RosterRead["errors"] = [];
   text.split(/\r?\n/).forEach((raw, i) => {
     const line = raw.normalize("NFKC").trim();
@@ -61,8 +62,9 @@ export function readRoster(text: string): RosterRead {
     const why = !size ? "size" : name.length > NAME_MAX ? "name" : rest.some(r => /^\d{4,}$/.test(r)) ? "number" : null;
     if (why || !size) { errors.push({ line: i + 1, text: raw.trim(), why: why ?? "size", ...(why === "name" ? { len: name.length } : {}) }); return; }
     rows.push({ name, number, size });
+    lines.push(i);
   });
-  return { rows, errors };
+  return { rows, errors, lines };
 }
 
 /** bibs numbered in a run with no names ("Number: 1〜10"), as lines for the list */

@@ -583,6 +583,23 @@ describe("the bib designer's 3D view", () => {
     expect(r.pieces.sides[1].back).not.toContain(`fill="${BLACK}"`);
   });
 
+  it("draws the rows asked for, each with its own name, number and size, one side (the rail)", async () => {
+    const { BibJobService } = await import("./bib-jobs.service");
+    const svc = new BibJobService(null as any, null as any);
+    const d = design({ roster: [{ name: "A", number: "1", size: "M" }, { name: "B", number: "2", size: "M" }, { name: "B", number: "2", size: "L" }], sides: [look(PURPLE), look("#ffffff", false)] });
+    const r = await svc.rail(d, undefined, [0, 1, 2, 9], 0) as any;
+    expect(r.rail.map((x: any) => x.row)).toEqual([0, 1, 2]); // a row that isn't there is left out
+    const [a, b, c] = r.rail;
+    expect(a.back).not.toBe(b.back);
+    expect(b.back).not.toBe(c.back); // the same player on another size
+    expect(a.front).toContain(`fill="${PURPLE}"`);
+    // the first row is the very piece the sheet's preview wears
+    const s = await svc.sheet(d, undefined, "M", true) as any;
+    expect(a.back).toBe(s.pieces.sides[0].back);
+    const other = await svc.rail(d, undefined, [0], 1) as any;
+    expect(other.rail[0].back).toBe(s.pieces.sides[1].back);
+  });
+
   it("lays every size on the model's shape (the M's): its armpit where the M's is, across the M's width", async () => {
     const { kitPieceSvg } = await import("./order-sheet");
     const { BibJobService } = await import("./bib-jobs.service");

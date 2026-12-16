@@ -7,7 +7,7 @@ import AppShell from "../../../components/AppShell";
 import VerifyEmailNotice, { isUnverified } from "../../../components/VerifyEmailNotice";
 import SwatchPicker, { PaletteSource, usePalette, loadPalette, nearestSwatch, type Swatch } from "../../../components/SwatchPicker";
 import { PRINTERS, paletteOf, printerById, printerImage, type PrinterId } from "../../../lib/printers";
-import PrinterScene from "../../../components/PrinterScene";
+import BibStepScene, { type RailBib, type SceneTag } from "../../../components/BibStepScene";
 import ColorChart from "../../../components/ColorChart";
 import LockerScene, { type LockerView, type LockerHandle, type PrintSpot, type GarmentPick, type PrintMap } from "../../../components/LockerScene";
 import BibCallouts, { type Callout } from "../../../components/BibCallouts";
@@ -132,7 +132,6 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
 
   // the printer the bib is printed on, picked first: the colour pickers offer its chart
   const [printer, setPrinter] = useState<PrinterId | null>(null);
-  const [printerFail, setPrinterFail] = useState(false);  // no 3D: the printer's picture
   const [chartOf, setChartOf] = useState<PrinterId | null>(null);  // the colour chart open in a window
   const closeChart = useCallback(() => setChartOf(null), []);
   const [product, setProduct] = useState<Product>("bib_r");
@@ -206,6 +205,10 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
     choosePart(best);
   }, [choosePart]);
   const [pieces, setPieces] = useState<Pieces | null>(null);
+  // the other steps' scene (BibStepScene): the print room seen whole, the bib at the front of the rail and its face
+  const [overview, setOverview] = useState(true);
+  const [railAt, setRailAt] = useState(0);
+  const [railFace, setRailFace] = useState<"front" | "back">("back");
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [addrId, setAddrId] = useState("");
   const [agent, setAgent] = useState<{ name: string; fee: number } | null>(null);
@@ -266,6 +269,13 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
     if (!restored) return;
     saveDraft({ v: DRAFT_V, from: from ?? null, step, printer, product, team, font, teamFont, show, textScale, logoPos, numberPos, sides, logo, sponsors, rosterText, run, delivery, note });
   }, [restored, from, step, printer, product, team, font, teamFont, show, textScale, logoPos, numberPos, sides, logo, sponsors, rosterText, run, delivery, note]);
+  // a reload opens at the top: the browser's own remembered place is from a page laid out otherwise
+  // (it put the step bar under the site's header)
+  useEffect(() => {
+    const was = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    return () => { history.scrollRestoration = was; };
+  }, []);
   const stepBar = useRef<HTMLDivElement>(null);
   // the dressing room: the panels float over the 3D scene; what they cover of it (px from its top and
   // right) frames the shot and keeps the part boxes clear. Nothing on a narrow screen: there they stack
@@ -409,6 +419,75 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
     // inside: a reversible bib's other side; a one-sided bib's own print, through the mesh
     return { ...lookOf(at3d), inside: lookOf(product === "bib_r" ? 1 - at3d : at3d) };
   }, [sides, sample?.number, pieces, at3d, product]);
+
+  // ---------- the rail: every bib on the list, each wearing its own drawn pieces (fetched round the one in front)
+  const railSel = Math.min(railAt, Math.max(0, totalQty - 1));
+  const onRail = step === "roster" && !no3d && show3d;
+  // what the bibs share: another design, other pieces. (The list itself isn't part of it)
+  const railArt = useMemo(() => JSON.stringify([{ ...design, roster: 0 }, show.frontLogo ? logo?.url : "", at3d]), [design, show.frontLogo, logo?.url, at3d]);
+  const railKey = useCallback((r: { name: string; number: string; size: string }) => `${r.name}|${r.number}|${r.size}`, []);
+  const railCache = useRef<{ art: string; got: Map<string, { front: string; back: string }> }>({ art: "", got: new Map() });
+  const [railDrawn, setRailDrawn] = useState(0);
+  const dropRail = useCallback(() => {
+    railCache.current.got.forEach(s => { URL.revokeObjectURL(s.front); URL.revokeObjectURL(s.back); });
+    railCache.current.got = new Map();
+  }, []);
+  useEffect(() => dropRail, [dropRail]);
+  useEffect(() => {
+    if (!onRail) return;
+    let live = true;
+    const t = setTimeout(async () => {
+      const c = railCache.current;
+      if (c.art !== railArt || c.got.size > 240) { dropRail(); c.art = railArt; }
+      const rows: number[] = [], asked = new Set<string>();
+      for (let i = Math.max(0, railSel - 5); i <= railSel + 5 && i < design.roster.length; i++) {
+        const k = railKey(design.roster[i]);
+        if (!c.got.has(k) && !asked.has(k)) { asked.add(k); rows.push(i); }
+      }
+      if (!rows.length) { setRailDrawn(n => n + 1); return; }
+      try {
+        const body = await apiFetch<{ rail: { row: number; front: string; back: string }[] }>("/bibs/sheet", {
+          method: "POST",
+          body: JSON.stringify({ design, logoUrl: show.frontLogo ? logo?.url : undefined, rail: { rows, side: at3d } }),
+        });
+        if (!live || c.art !== railArt) return;
+        const url = (svg: string) => URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+        for (const r of body.rail) c.got.set(railKey(design.roster[r.row]), { front: url(r.front), back: url(r.back) });
+        setRailDrawn(n => n + 1);
+      } catch { /* plain bibs on the rail; the order sheet says when it can't be drawn */ }
+    }, 350);
+    return () => { live = false; clearTimeout(t); };
+  }, [onRail, railArt, railSel, design, show.frontLogo, logo?.url, at3d, railKey, dropRail]);
+  const railBibs = useMemo<RailBib[]>(() => {
+    if (!onRail) return [];
+    const plain = (i: number): JerseyLook => {
+      const s = sides[i];
+      return {
+        colors: { body: s.body, sleeve: s.body, trim: s.ribs ? s.rib.neck : s.body, stripe: s.patternColor, number: s.ink },
+        pattern: "none", trim: s.ribs ? "full" : "none", fabric: "mesh", name: "", number: "", font: "block", logo: null,
+        ...(s.ribs ? { ribs: s.rib } : { noBands: true }),
+      };
+    };
+    const look = { ...plain(at3d), inside: plain(product === "bib_r" ? 1 - at3d : at3d) };
+    const c = railCache.current;
+    return design.roster.map(r => {
+      const k = railKey(r), got = c.art === railArt ? c.got.get(k) : undefined;
+      return { key: `${got?.front ?? "plain"}|${railArt}`, look: got ? { ...look, prints: { ...got, map: pieces?.map ?? KIT_MAP } } : look };
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onRail, design.roster, railArt, railDrawn, sides, at3d, product]);
+  const stepSizes = useMemo(() => BIB_SIZES.map(z => ({ id: z as string, count: counts[z] ?? 0 })), [counts]);
+  const stepFold = useMemo(() => ({ body: sides[at3d].body, trim: sides[at3d].ribs ? sides[at3d].rib.neck : sides[at3d].body }), [sides, at3d]);
+  const shipTo = addresses.find(a => a.id === addrId);
+  const cartonLabel = useMemo(() => {
+    const to = toAgent ? agent!.name : shipTo?.recipient ?? L("ยังไม่ได้เลือกที่อยู่", "No address chosen", "お届け先未選択");
+    const lines = toAgent ? [L("ตัวแทนในญี่ปุ่น", "Our agent in Japan", "日本の代理店")]
+      : shipTo ? [[shipTo.line1, shipTo.line2].filter(Boolean).join(" "), [shipTo.district, shipTo.province].filter(Boolean).join(" "), shipTo.postalCode ?? ""].filter(Boolean) : [];
+    return { to, lines, qty: totalQty };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toAgent, agent, shipTo, totalQty, lang]);
+  const pickPrinter = useCallback((id: PrinterId) => { setPrinter(id); setOverview(false); }, []);
+  const failStep = useCallback(() => setNo3d(true), []);
 
   // ---------- actions
   async function onLogo(f?: File | null) {
@@ -909,10 +988,213 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   );
   const backLink = <Link href="/account" className="asub dz-home">{L("← กลับไปบัญชีของฉัน", "← Back to my account", "← マイアカウントへ戻る")}</Link>;
 
+  // ---------- the other steps, in the factory hall (BibStepScene); flat where there's no WebGL
+  const in3d = now !== "design" && !no3d;
+  /** the scene takes the page: its own bar and panels, no picture across the top */
+  const full = now === "design" || in3d;
+  const sheetOver = now !== "printer" && !show3d;
+  /** the bib on the line being written comes to the front of the rail */
+  const followCaret = (el: HTMLTextAreaElement) => {
+    const text = el.value, line = text.slice(0, el.selectionStart).split("\n").length - 1;
+    const { lines } = readRoster(text), i = lines.findIndex(n => n >= line);
+    setRailAt(i < 0 ? Math.max(0, lines.length - 1) : i);
+  };
+  const printerForm = (
+    <>
+      <h2 className="ah2">{L("เครื่องพิมพ์", "Printer", "プリンター")}</h2>
+      <p className="asub" style={{ margin: 0 }}>{L(
+        "เลือกเครื่องพิมพ์ก่อนออกแบบ — แต่ละเครื่องพิมพ์สีได้ต่างกัน สีที่เลือกได้จะเป็นสีของเครื่องที่เลือก",
+        "Choose the printer before you design — each prints its own colours, and you pick from the colours of the one you choose.",
+        "デザインの前にプリンターを選んでください。プリンターごとに出せる色が異なり、選んだプリンターの色から選べます。",
+      )}</p>
+      <div className="ou-products" role="radiogroup" aria-label={L("เครื่องพิมพ์", "Printer", "プリンター")}>
+        {PRINTERS.map(p => (
+          <label key={p.id} className="ou-product pr-card" data-on={printer === p.id ? "" : undefined}>
+            <input type="radio" name="printer" checked={printer === p.id} onChange={() => pickPrinter(p.id)} />
+            <img src={printerImage(p.id)} alt="" width={632} height={429} loading="lazy" />
+            <b>{p.name}</b>
+            <span className="dim">{L(...p.tone)}</span>
+            {/* a button in the label: it opens the chart, it doesn't pick the printer */}
+            <button type="button" className="pr-chart" onClick={e => { e.preventDefault(); e.stopPropagation(); setChartOf(p.id); }}>
+              {L("ดูชาร์ตสี", "View colour chart", "カラーチャートを見る")}
+            </button>
+          </label>
+        ))}
+      </div>
+    </>
+  );
+  const rosterForm = (
+    <>
+      <h2 className="ah2">{L("รายชื่อ เบอร์ และไซส์", "Names, numbers and sizes", "名前・番号・サイズ")}</h2>
+      <p className="asub">
+        {L("หนึ่งบรรทัดต่อหนึ่งตัว: ชื่อ, เบอร์, ไซส์ — วางจาก Excel ได้เลย ไซส์: ", "One bib per line: name, number, size — paste from Excel. Sizes: ", "1行に1枚：名前、番号、サイズ（Excelから貼り付け可）。サイズ：")}
+        {BIB_SIZES.map(z => BIB_SIZE_LABEL[z]).join(" · ")}
+      </p>
+      <textarea className="ainput bd-roster" rows={8} value={rosterText} onChange={e => { setRosterText(e.target.value); followCaret(e.target); }}
+        onSelect={e => followCaret(e.currentTarget)}
+        placeholder={"TAICHI\t48\tM\nSORA\t10\tL\nKAITO\t7\tXL-2L"} />
+      <div className="bd-run">
+        <span className="dim">{L("หรือเพิ่มเบอร์เรียง ไม่มีชื่อ:", "Or add a numbered run, no names:", "名前なしの連番を追加：")}</span>
+        <select className="ainput" value={run.size} onChange={e => setRun(r => ({ ...r, size: e.target.value as BibSize }))} aria-label={L("ไซส์", "Size", "サイズ")}>
+          {BIB_SIZES.map(z => <option key={z} value={z}>{BIB_SIZE_LABEL[z]}</option>)}
+        </select>
+        <label>{L("จำนวน", "How many", "枚数")} <input className="ainput" type="number" min={1} max={200} value={run.count} onChange={e => setRun(r => ({ ...r, count: Number(e.target.value) || 0 }))} /></label>
+        <label>{L("เริ่มเบอร์", "From no.", "開始番号")} <input className="ainput" type="number" min={0} max={999} value={run.from} onChange={e => setRun(r => ({ ...r, from: Number(e.target.value) || 0 }))} /></label>
+        <button type="button" className="minibtn" onClick={() => setRosterText(t => (t.trim() ? t.trimEnd() + "\n" : "") + numberedLines(run.size, run.count, run.from))}>{L("เพิ่ม", "Add", "追加")}</button>
+      </div>
+      <div className="bd-counts">
+        {totalQty > 0
+          ? <>{BIB_SIZES.filter(z => counts[z]).map(z => <span key={z} className="chip on">{BIB_SIZE_LABEL[z]} × {counts[z]}</span>)}<b>{L(`รวม ${totalQty} ตัว`, `${totalQty} in total`, `合計${totalQty}枚`)}</b></>
+          : <span className="dim">{L("ยังไม่มีรายการ", "Nothing on the list yet", "まだリストがありません")}</span>}
+      </div>
+      {roster.errors.length > 0 && (
+        <div className="ou-warn">
+          ⚠ {L("อ่านไม่ได้", "Couldn't read", "読み取れない行")}:
+          <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+            {roster.errors.slice(0, 8).map(e => (
+              <li key={e.line}>
+                {L(`บรรทัด ${e.line}`, `line ${e.line}`, `${e.line}行目`)} “{e.text}” — {e.why === "size" ? L("ไม่มีไซส์ที่เราผลิต", "no size we make", "対応サイズがありません")
+                  : e.why === "name" ? L(`ชื่อยาว ${e.len} ตัวอักษร เกิน ${NAME_MAX} (นับสระและวรรณยุกต์ด้วย)`, `name is ${e.len} characters, over ${NAME_MAX}`, `名前が${e.len}文字で、${NAME_MAX}文字を超えています`)
+                  : L("เบอร์เกิน 3 หลัก", "number over 3 digits", "番号が3桁を超えています")}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+  const deliveryForm = (
+    <>
+      <h2 className="ah2">{L("การจัดส่ง", "Delivery", "お届け方法")}</h2>
+      {agent && (
+        <div className="ou-delivery" role="radiogroup" aria-label={L("การจัดส่ง", "Delivery", "お届け方法")}>
+          <label className="ou-product" data-on={toAgent ? "" : undefined}>
+            <input type="radio" name="delivery" checked={toAgent} onChange={() => setDelivery("agent")} />
+            <b>{L("ส่งรวมให้ตัวแทนในญี่ปุ่น", "Consolidated to our agent in Japan", "日本の代理店へまとめて発送")}</b>
+            <span className="dim">{agent.name} · {L("ไม่ต้องกรอกที่อยู่", "no address needed", "住所の入力は不要です")}</span>
+            <span className="price">{L("ค่าส่ง", "Shipping", "送料")} {agent.fee > 0 ? baht(agent.fee) : L("ฟรี", "free", "無料")}{L(" / ออเดอร์", " / order", "／注文")}</span>
+          </label>
+          <label className="ou-product" data-on={!toAgent ? "" : undefined}>
+            <input type="radio" name="delivery" checked={!toAgent} onChange={() => setDelivery("address")} />
+            <b>{L("ส่งถึงที่อยู่ของฉัน", "To my address", "指定の住所へ発送")}</b>
+            <span className="dim">{L("ในประเทศไทย", "in Thailand", "タイ国内")}</span>
+          </label>
+        </div>
+      )}
+      {toAgent ? null : addresses.length === 0 ? (
+        <p className="asub">
+          {L("ยังไม่มีที่อยู่ — ", "No address yet — ", "お届け先が未登録です。")}
+          <Link className="dlink" href="/account">{L("เพิ่มที่อยู่ในบัญชีของฉัน", "add one in My account", "マイアカウントで追加")}</Link>
+        </p>
+      ) : (
+        <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
+          {addresses.map(a => (
+            <label key={a.id} className="addr" style={{ display: "flex", gap: 10, cursor: "pointer", borderColor: addrId === a.id ? "var(--brand)" : undefined }}>
+              <input type="radio" name="addr" checked={addrId === a.id} onChange={() => setAddrId(a.id)} style={{ marginTop: 3 }} />
+              <div style={{ fontSize: 13.5, lineHeight: 1.6 }}>
+                <b>{a.recipient}</b> · {a.phone}
+                <div className="dim">{a.line1} {a.line2} {a.district} {a.province} {a.postalCode}</div>
+              </div>
+            </label>
+          ))}
+        </div>
+      )}
+      <label className="flabel" htmlFor="bd-note">{L("หมายเหตุถึงโรงงาน", "Note to the factory", "工場への備考")}</label>
+      <textarea id="bd-note" className="ainput" rows={2} value={note} onChange={e => setNote(e.target.value)} maxLength={1000} />
+    </>
+  );
+  const stepForm = now === "printer" ? printerForm : now === "roster" ? rosterForm : deliveryForm;
+  const printerRow = <Row k={L("เครื่องพิมพ์", "Printer", "プリンター")} v={printer ? <b>{printerById(printer).name}</b> : <button type="button" className="dlink" onClick={() => go("printer")}>{L("ยังไม่ได้เลือก", "Not chosen yet", "未選択")}</button>} />;
+  const priceRows = (
+    <>
+      {!bd ? (
+        <p className="asub">{L("ใส่รายชื่อเพื่อดูราคา", "Add the list to see the price", "リストを入力すると金額が表示されます")}{prices[product] !== undefined ? ` · ${baht(prices[product])}${L("/ตัว", " / piece", "／枚")}` : ""}</p>
+      ) : (
+        <>
+          <Row k={L("ราคาต่อตัว", "Price per piece", "単価")} v={<b>{baht(bd.unitPrice)}</b>} />
+          <Row k={L(`× ${bd.totalQty} ตัว`, `× ${bd.totalQty} pieces`, `× ${bd.totalQty}枚`)} v={baht(bd.subtotal)} />
+          <Row k={L("ค่าจัดส่ง", "Shipping", "送料")} v={bd.shippingFee === 0 ? L("ฟรี", "Free", "無料") : baht(bd.shippingFee)} />
+          <hr className="ou-hr" />
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+            <b>{L("ยอดรวม", "Total", "合計")}</b>
+            <b style={{ fontSize: 24, color: "var(--brand)" }}>{baht(bd.total)}</b>
+          </div>
+          <p className="dim" style={{ marginTop: 8 }}>
+            {bd.depositPct >= 100 ? L("ชำระเต็มจำนวนก่อนเริ่มผลิต", "Paid in full before production starts", "制作開始前に全額お支払いいただきます")
+              : L(`มัดจำ ${bd.depositPct}% = ${baht(bd.depositAmount)}`, `Deposit ${bd.depositPct}% = ${baht(bd.depositAmount)}`, `前金 ${bd.depositPct}% = ${baht(bd.depositAmount)}`)}
+          </p>
+          {lang !== "th" && <p className="dim" style={{ marginTop: 4 }}>{L("", "Prices in Thai baht (THB)", "価格はタイバーツ（THB）表示です")}</p>}
+        </>
+      )}
+    </>
+  );
+  const orderButton = (
+    <>
+      {err && <p className="ou-warn" role="alert">⚠ {err}</p>}
+      <button className="abtn solid block" style={{ marginTop: 16 }} disabled={!canOrder} onClick={() => submit()}>
+        {busy ? L("กำลังสร้างออเดอร์และไฟล์งาน…", "Placing the order and making the files…", "注文と入稿データを作成中…") : L("สั่งผลิต", "Place the order", "注文する")}
+      </button>
+      <p className="dim" style={{ marginTop: 10 }}>
+        {L("ออเดอร์จะรอชำระเงิน ชำระแล้วไฟล์งานส่งเข้าผลิตทันที", "The order then waits for payment; once paid, its files go straight to production.", "ご注文はお支払い待ちとなり、お支払い後すぐに入稿データが制作に回ります。")}
+      </p>
+    </>
+  );
+  /** the same in two lines, for the scene's panel: the form above it needs the room */
+  const priceShort = !bd ? priceRows : (
+    <>
+      <p className="dim st-price">{baht(bd.unitPrice)} × {L(`${bd.totalQty} ตัว`, `${bd.totalQty} pieces`, `${bd.totalQty}枚`)} · {L("ค่าจัดส่ง", "Shipping", "送料")} {bd.shippingFee === 0 ? L("ฟรี", "Free", "無料") : baht(bd.shippingFee)}</p>
+      <div className="st-total">
+        <b>{L("ยอดรวม", "Total", "合計")}</b>
+        <b className="sum">{baht(bd.total)}</b>
+      </div>
+      <p className="dim st-price">
+        {bd.depositPct >= 100 ? L("ชำระเต็มจำนวนก่อนเริ่มผลิต", "Paid in full before production starts", "制作開始前に全額お支払いいただきます")
+          : L(`มัดจำ ${bd.depositPct}% = ${baht(bd.depositAmount)}`, `Deposit ${bd.depositPct}% = ${baht(bd.depositAmount)}`, `前金 ${bd.depositPct}% = ${baht(bd.depositAmount)}`)}
+        {lang !== "th" && <> · {L("", "Prices in Thai baht (THB)", "価格はタイバーツ（THB）表示です")}</>}
+      </p>
+    </>
+  );
+  // the boxes over the scene, each on the thing it tells of
+  const front = roster.rows[railSel];
+  const pcs = (n: number) => L(`${n} ตัว`, `${n} pieces`, `${n}枚`);
+  const tags: SceneTag[] = sheetOver ? [] : now === "printer"
+    ? PRINTERS.map(p => ({ id: p.id, at: `printer:${p.id}`, title: p.name, value: L(...p.tone), on: printer === p.id, onPick: () => pickPrinter(p.id) }))
+    : now === "roster" ? [
+      { id: "bib", at: "bib", on: true,
+        title: front ? [front.name, front.number].filter(Boolean).join(" · ") || L("ไม่มีชื่อ", "No name", "名前なし") : L("ตัวอย่าง", "Sample", "サンプル"),
+        value: front ? L(`ไซส์ ${sizeName(front.size)} · ตัวที่ ${railSel + 1} จาก ${totalQty}`, `Size ${sizeName(front.size)} · ${railSel + 1} of ${totalQty}`, `サイズ ${sizeName(front.size)} · ${railSel + 1}／${totalQty}`)
+          : L("ใส่รายชื่อเพื่อดูของจริง", "Add names to see your team's", "名簿を入れるとチームのビブスが並びます") },
+      ...stepSizes.filter(z => z.count).map(z => ({ id: `size-${z.id}`, at: `size:${z.id}`, title: <><span className="lg">{sizeName(z.id)} × </span><span className="sm">{z.id}×</span>{z.count}</>, small: true })),
+    ]
+      : [
+        { id: "cartons", at: "cartons", on: true, title: totalQty ? pcs(totalQty) : L("ยังไม่มีรายการ", "Nothing on the list yet", "まだリストがありません"),
+          value: stepSizes.filter(z => z.count).map(z => `${sizeName(z.id)}×${z.count}`).join("  ") || undefined, ...(totalQty ? {} : { onPick: () => go("roster") }) },
+        { id: "truck", at: "truck", title: cartonLabel.to,
+          value: toAgent || bd ? <>{L("ค่าส่ง", "Shipping", "送料")} {(bd ? bd.shippingFee : agent?.fee ?? 0) === 0 ? L("ฟรี", "free", "無料") : baht(bd ? bd.shippingFee : agent!.fee)}</> : undefined },
+      ];
+  const sheetToggle = <button type="button" className="gap" aria-pressed={!show3d} onClick={() => setShow3d(v => !v)}>{L("ใบสั่งงาน", "Order sheet", "オーダーシート")}</button>;
+  const stepCtl = now === "printer" ? (
+    <>
+      <button type="button" aria-pressed={overview || !printer} onClick={() => setOverview(true)}>{L("ดูทั้งห้อง", "Whole room", "全体を見る")}</button>
+      {PRINTERS.map(p => <button key={p.id} type="button" className="st-wide" aria-pressed={!overview && printer === p.id} onClick={() => pickPrinter(p.id)}>{p.name}</button>)}
+    </>
+  ) : now === "roster" ? (
+    <>
+      {!sheetOver && <>
+        <button type="button" disabled={railSel <= 0} onClick={() => setRailAt(railSel - 1)} aria-label={L("ตัวก่อนหน้า", "Previous bib", "前のビブス")}>‹</button>
+        <button type="button" disabled={railSel >= totalQty - 1} onClick={() => setRailAt(railSel + 1)} aria-label={L("ตัวถัดไป", "Next bib", "次のビブス")}>›</button>
+        <button type="button" className="gap" aria-pressed={railFace === "front"} onClick={() => setRailFace("front")}>{L("ด้านหน้า", "Front", "前")}</button>
+        <button type="button" aria-pressed={railFace === "back"} onClick={() => setRailFace("back")}>{L("ด้านหลัง", "Back", "後ろ")}</button>
+        {product === "bib_r" && [0, 1].map(i => <button key={i} type="button" className={i === 0 ? "gap" : undefined} aria-pressed={at3d === i} onClick={() => setSide3d(i as 0 | 1)}>{sideName(i)}</button>)}
+      </>}
+      {sheetToggle}
+    </>
+  ) : sheetToggle;
+
   return shell(
     <PaletteSource.Provider value={paletteOf(printer)}>
-      {now !== "design" && <div style={{ marginBottom: 12 }}>{backLink}</div>}
-      {now !== "design" && (
+      {!full && <div style={{ marginBottom: 12 }}>{backLink}</div>}
+      {!full && (
         <div className="acard">
           <div className="eyebrow">{L("ออกแบบเอี๊ยมบนเว็บ", "Design your bibs", "Webでビブスをデザイン")}</div>
           <h1 className="atitle" style={{ marginBottom: 4 }}>{L("เอี๊ยมของทีม", "Your team's bibs", "チームのビブス")}</h1>
@@ -940,7 +1222,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
           </p>
         </div>
       )}
-      {now !== "design" && stepNav}
+      {!full && stepNav}
 
       {now === "design" ? (
         // the dressing room: the bib in 3D takes the page, each part's box round it; the box picked opens beside it
@@ -965,114 +1247,50 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
             </div>
           </div>
         </div>
+      ) : in3d ? (
+        // a bay of the factory hall: the machines, the team's rail, the loading dock; the step's form floats beside it
+        <div className="dz-play st-play" ref={play} style={{ "--dz-t": `${cover.top}px`, "--dz-r": `${cover.right}px`, ...(cover.h ? { height: cover.h } : {}) } as React.CSSProperties}>
+          <div className="dz-stage">
+            <BibStepScene stage={now} printer={printer} onPrinter={pickPrinter} overview={overview} kit={BIB_KIT}
+              bibs={railBibs} selected={railSel} onSelect={setRailAt} face={railFace} sizes={stepSizes} fold={stepFold}
+              label={cartonLabel} tags={tags} inset={cover} onFail={failStep} ariaLabel={steps[at].label} />
+            {sheetOver && (
+              <a className="dz-sheet" data-busy={drawing ? "" : undefined} href={sheet?.url} target="_blank" rel="noreferrer" aria-label={L("เปิดใบสั่งงานเต็มจอ", "Open the order sheet full size", "オーダーシートを拡大表示")}>
+                {sheet ? <img src={sheet.url} alt={L("ตัวอย่างใบสั่งงาน", "Order sheet preview", "オーダーシートのプレビュー")} /> : <span className="dim">{L("กำลังวาด…", "Drawing…", "作成中…")}</span>}
+              </a>
+            )}
+            <div className="bd-3d-ctl">{stepCtl}</div>
+          </div>
+          <div className="dz-top" ref={playTop}>
+            {backLink}
+            {stepNav}
+            {sizeTabs}
+          </div>
+          <div className="dz-side" ref={playSide}>
+            <div className="acard dz-panel">{stepForm}</div>
+            <div className="acard dz-sum">
+              {printerRow}
+              {now === "printer" ? (
+                prices[product] !== undefined && <Row k={L("ราคาต่อตัว", "Price per piece", "単価")} v={<b>{baht(prices[product])}</b>} />
+              ) : priceShort}
+              {now === "delivery" && err && <p className="ou-warn" role="alert">⚠ {err}</p>}
+              {now === "roster" && sheetErr && <p className="ou-warn">⚠ {sheetErr}</p>}
+              <div className="bd-stepnav dz-nav">
+                {prev ? <button type="button" className="abtn ghost" onClick={() => go(prev.id)}>← {prev.label}</button> : null}
+                {next
+                  ? <button type="button" className="abtn solid" disabled={!printer} onClick={() => go(next.id)}>{L("ถัดไป", "Next", "次へ")}: {next.label} →</button>
+                  : <button type="button" className="abtn solid" disabled={!canOrder} onClick={() => submit()}>
+                      {busy ? L("กำลังสร้างออเดอร์…", "Placing the order…", "注文を作成中…") : L("สั่งผลิต", "Place the order", "注文する")}
+                    </button>}
+              </div>
+              {!next && <p className="dim st-price" style={{ marginTop: 8 }}>{L("ออเดอร์จะรอชำระเงิน ชำระแล้วไฟล์งานส่งเข้าผลิตทันที", "The order then waits for payment; once paid, its files go straight to production.", "ご注文はお支払い待ちとなり、お支払い後すぐに入稿データが制作に回ります。")}</p>}
+            </div>
+          </div>
+        </div>
       ) : (
       <div className="ou-grid">
         <div>
-          {now === "printer" && (
-            <div className="acard">
-              <h2 className="ah2">{L("เครื่องพิมพ์", "Printer", "プリンター")}</h2>
-              <p className="asub" style={{ margin: 0 }}>{L(
-                "เลือกเครื่องพิมพ์ก่อนออกแบบ — แต่ละเครื่องพิมพ์สีได้ต่างกัน สีที่เลือกได้จะเป็นสีของเครื่องที่เลือก",
-                "Choose the printer before you design — each prints its own colours, and you pick from the colours of the one you choose.",
-                "デザインの前にプリンターを選んでください。プリンターごとに出せる色が異なり、選んだプリンターの色から選べます。",
-              )}</p>
-              <div className="ou-products" role="radiogroup" aria-label={L("เครื่องพิมพ์", "Printer", "プリンター")}>
-                {PRINTERS.map(p => (
-                  <label key={p.id} className="ou-product pr-card" data-on={printer === p.id ? "" : undefined}>
-                    <input type="radio" name="printer" checked={printer === p.id} onChange={() => setPrinter(p.id)} />
-                    <img src={printerImage(p.id)} alt="" width={632} height={429} loading="lazy" />
-                    <b>{p.name}</b>
-                    <span className="dim">{L(...p.tone)}</span>
-                    {/* a button in the label: it opens the chart, it doesn't pick the printer */}
-                    <button type="button" className="pr-chart" onClick={e => { e.preventDefault(); e.stopPropagation(); setChartOf(p.id); }}>
-                      {L("ดูชาร์ตสี", "View colour chart", "カラーチャートを見る")}
-                    </button>
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {now === "roster" && (
-            <div className="acard">
-              <h2 className="ah2">{L("รายชื่อ เบอร์ และไซส์", "Names, numbers and sizes", "名前・番号・サイズ")}</h2>
-              <p className="asub">
-                {L("หนึ่งบรรทัดต่อหนึ่งตัว: ชื่อ, เบอร์, ไซส์ — วางจาก Excel ได้เลย ไซส์: ", "One bib per line: name, number, size — paste from Excel. Sizes: ", "1行に1枚：名前、番号、サイズ（Excelから貼り付け可）。サイズ：")}
-                {BIB_SIZES.map(z => BIB_SIZE_LABEL[z]).join(" · ")}
-              </p>
-              <textarea className="ainput bd-roster" rows={8} value={rosterText} onChange={e => setRosterText(e.target.value)}
-                placeholder={"TAICHI\t48\tM\nSORA\t10\tL\nKAITO\t7\tXL-2L"} />
-              <div className="bd-run">
-                <span className="dim">{L("หรือเพิ่มเบอร์เรียง ไม่มีชื่อ:", "Or add a numbered run, no names:", "名前なしの連番を追加：")}</span>
-                <select className="ainput" value={run.size} onChange={e => setRun(r => ({ ...r, size: e.target.value as BibSize }))} aria-label={L("ไซส์", "Size", "サイズ")}>
-                  {BIB_SIZES.map(z => <option key={z} value={z}>{BIB_SIZE_LABEL[z]}</option>)}
-                </select>
-                <label>{L("จำนวน", "How many", "枚数")} <input className="ainput" type="number" min={1} max={200} value={run.count} onChange={e => setRun(r => ({ ...r, count: Number(e.target.value) || 0 }))} /></label>
-                <label>{L("เริ่มเบอร์", "From no.", "開始番号")} <input className="ainput" type="number" min={0} max={999} value={run.from} onChange={e => setRun(r => ({ ...r, from: Number(e.target.value) || 0 }))} /></label>
-                <button type="button" className="minibtn" onClick={() => setRosterText(t => (t.trim() ? t.trimEnd() + "\n" : "") + numberedLines(run.size, run.count, run.from))}>{L("เพิ่ม", "Add", "追加")}</button>
-              </div>
-              <div className="bd-counts">
-                {totalQty > 0
-                  ? <>{BIB_SIZES.filter(z => counts[z]).map(z => <span key={z} className="chip on">{BIB_SIZE_LABEL[z]} × {counts[z]}</span>)}<b>{L(`รวม ${totalQty} ตัว`, `${totalQty} in total`, `合計${totalQty}枚`)}</b></>
-                  : <span className="dim">{L("ยังไม่มีรายการ", "Nothing on the list yet", "まだリストがありません")}</span>}
-              </div>
-              {roster.errors.length > 0 && (
-                <div className="ou-warn">
-                  ⚠ {L("อ่านไม่ได้", "Couldn't read", "読み取れない行")}:
-                  <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
-                    {roster.errors.slice(0, 8).map(e => (
-                      <li key={e.line}>
-                        {L(`บรรทัด ${e.line}`, `line ${e.line}`, `${e.line}行目`)} “{e.text}” — {e.why === "size" ? L("ไม่มีไซส์ที่เราผลิต", "no size we make", "対応サイズがありません")
-                          : e.why === "name" ? L(`ชื่อยาว ${e.len} ตัวอักษร เกิน ${NAME_MAX} (นับสระและวรรณยุกต์ด้วย)`, `name is ${e.len} characters, over ${NAME_MAX}`, `名前が${e.len}文字で、${NAME_MAX}文字を超えています`)
-                          : L("เบอร์เกิน 3 หลัก", "number over 3 digits", "番号が3桁を超えています")}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
-
-          {now === "delivery" && (
-            <div className="acard">
-              <h2 className="ah2">{L("การจัดส่ง", "Delivery", "お届け方法")}</h2>
-              {agent && (
-                <div className="ou-delivery" role="radiogroup" aria-label={L("การจัดส่ง", "Delivery", "お届け方法")}>
-                  <label className="ou-product" data-on={toAgent ? "" : undefined}>
-                    <input type="radio" name="delivery" checked={toAgent} onChange={() => setDelivery("agent")} />
-                    <b>{L("ส่งรวมให้ตัวแทนในญี่ปุ่น", "Consolidated to our agent in Japan", "日本の代理店へまとめて発送")}</b>
-                    <span className="dim">{agent.name} · {L("ไม่ต้องกรอกที่อยู่", "no address needed", "住所の入力は不要です")}</span>
-                    <span className="price">{L("ค่าส่ง", "Shipping", "送料")} {agent.fee > 0 ? baht(agent.fee) : L("ฟรี", "free", "無料")}{L(" / ออเดอร์", " / order", "／注文")}</span>
-                  </label>
-                  <label className="ou-product" data-on={!toAgent ? "" : undefined}>
-                    <input type="radio" name="delivery" checked={!toAgent} onChange={() => setDelivery("address")} />
-                    <b>{L("ส่งถึงที่อยู่ของฉัน", "To my address", "指定の住所へ発送")}</b>
-                    <span className="dim">{L("ในประเทศไทย", "in Thailand", "タイ国内")}</span>
-                  </label>
-                </div>
-              )}
-              {toAgent ? null : addresses.length === 0 ? (
-                <p className="asub">
-                  {L("ยังไม่มีที่อยู่ — ", "No address yet — ", "お届け先が未登録です。")}
-                  <Link className="dlink" href="/account">{L("เพิ่มที่อยู่ในบัญชีของฉัน", "add one in My account", "マイアカウントで追加")}</Link>
-                </p>
-              ) : (
-                <div style={{ display: "grid", gap: 10, marginTop: 10 }}>
-                  {addresses.map(a => (
-                    <label key={a.id} className="addr" style={{ display: "flex", gap: 10, cursor: "pointer", borderColor: addrId === a.id ? "var(--brand)" : undefined }}>
-                      <input type="radio" name="addr" checked={addrId === a.id} onChange={() => setAddrId(a.id)} style={{ marginTop: 3 }} />
-                      <div style={{ fontSize: 13.5, lineHeight: 1.6 }}>
-                        <b>{a.recipient}</b> · {a.phone}
-                        <div className="dim">{a.line1} {a.line2} {a.district} {a.province} {a.postalCode}</div>
-                      </div>
-                    </label>
-                  ))}
-                </div>
-              )}
-              <label className="flabel" htmlFor="bd-note">{L("หมายเหตุถึงโรงงาน", "Note to the factory", "工場への備考")}</label>
-              <textarea id="bd-note" className="ainput" rows={2} value={note} onChange={e => setNote(e.target.value)} maxLength={1000} />
-            </div>
-          )}
+          <div className="acard">{stepForm}</div>
 
           <div className="bd-stepnav">
             {prev ? <button type="button" className="abtn ghost" onClick={() => go(prev.id)}>← {prev.label}</button> : <span />}
@@ -1087,54 +1305,12 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
         </div>
 
         <div className="acard ou-summary">
-          <div className="bd-viewhead">
-            <h2 className="ah2">{L("ตัวอย่าง", "Preview", "プレビュー")}</h2>
-            {now !== "printer" && <div className="bd-seg" role="group" aria-label={L("มุมมอง", "View", "表示")}>
-              <button type="button" aria-pressed={show3d && !no3d} disabled={no3d} onClick={() => setShow3d(true)}>3D</button>
-              <button type="button" aria-pressed={!show3d || no3d} onClick={() => setShow3d(false)}>{L("ใบสั่งงาน", "Order sheet", "オーダーシート")}</button>
-            </div>}
-          </div>
-          {now !== "printer" && sheet && sheet.sizes.length > 1 && (
-            <div className="bd-tabs" role="tablist" aria-label={L("ไซส์", "Size", "サイズ")}>
-              {sheet.sizes.map(z => <button key={z} type="button" role="tab" aria-selected={sheet.size === z} onClick={() => setSheetSize(z)}>{sizeName(z)}</button>)}
-            </div>
-          )}
+          <h2 className="ah2">{L("ตัวอย่าง", "Preview", "プレビュー")}</h2>
           {now === "printer" ? (
-            // the printer step: the machine picked (or the first), in 3D
-            <>
-              <div className="bd-3d pr-stage">
-                {printerFail
-                  ? <img src={printerImage(printer ?? PRINTERS[0].id)} alt={printerById(printer ?? PRINTERS[0].id).name} />
-                  : <PrinterScene printer={printer ?? PRINTERS[0].id} onFail={() => setPrinterFail(true)} />}
-                <div className="bd-3d-ctl">
-                  {PRINTERS.map(p => (
-                    <button key={p.id} type="button" aria-pressed={printer === p.id} onClick={() => setPrinter(p.id)}>{p.name}</button>
-                  ))}
-                  <button type="button" className="gap" onClick={() => setChartOf(printer ?? PRINTERS[0].id)}>{L("ชาร์ตสี", "Colour chart", "カラーチャート")}</button>
-                </div>
-              </div>
-              <p className="dim" style={{ fontSize: 12.5, marginTop: 6 }}>{L("ลากเพื่อหมุนดูรอบเครื่อง", "Drag to look round the machine", "ドラッグで回して見られます")}</p>
-            </>
-          ) : show3d && !no3d ? (
-            <>
-              <div className="bd-3d" data-busy={drawing || !pieces ? "" : undefined}>
-                <LockerScene kit={BIB_KIT} look={look3d} view={face} close room="studio" printer={printer} onFail={() => setNo3d(true)} />
-                <div className="bd-3d-ctl">
-                  {(["front", "side", "back"] as LockerView[]).map(v => (
-                    <button key={v} type="button" aria-pressed={face === v} onClick={() => setFace(v)}>
-                      {v === "front" ? L("ด้านหน้า", "Front", "前") : v === "side" ? L("ด้านข้าง", "Side", "横") : L("ด้านหลัง", "Back", "後ろ")}
-                    </button>
-                  ))}
-                  {product === "bib_r" && [0, 1].map(i => (
-                    <button key={i} type="button" className={i === 0 ? "gap" : undefined} aria-pressed={at3d === i} onClick={() => setSide3d(i as 0 | 1)}>{sideName(i)}</button>
-                  ))}
-                </div>
-              </div>
-              {sheetErr && <p className="ou-warn">⚠ {sheetErr}</p>}
-              <p className="dim" style={{ fontSize: 12.5, marginTop: 6 }}>{L("ลากเพื่อหมุน · ลายบนตัวเสื้อวาดจากไฟล์งานจริง สีบนจออาจต่างจากของจริงเล็กน้อย", "Drag to turn · the print on the bib is drawn from the real print files; colours on screen may differ slightly", "ドラッグで回転 · ビブの柄は実際の入稿データから描いています（画面の色は実物と多少異なります）")}</p>
-            </>
+            <div className="bd-3d pr-stage"><img src={printerImage(printer ?? PRINTERS[0].id)} alt={printerById(printer ?? PRINTERS[0].id).name} /></div>
           ) : (
             <>
+              {sizeTabs}
               <a className="bd-sheet" data-busy={drawing ? "" : undefined} href={sheet?.url} target="_blank" rel="noreferrer" aria-label={L("เปิดใบสั่งงานเต็มจอ", "Open the order sheet full size", "オーダーシートを拡大表示")}>
                 {sheet ? <img src={sheet.url} alt={L("ตัวอย่างใบสั่งงาน", "Order sheet preview", "オーダーシートのプレビュー")} /> : <span className="dim">{L("กำลังวาด…", "Drawing…", "作成中…")}</span>}
               </a>
@@ -1142,35 +1318,10 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
               <p className="dim" style={{ fontSize: 12.5, marginTop: 6 }}>{L("ภาพนี้วาดจากไฟล์งานจริงที่จะส่งเข้าผลิต · คลิกเพื่อดูเต็มจอ", "Drawn from the very print files that go to production · click to enlarge", "実際の入稿データから描いています · クリックで拡大")}</p>
             </>
           )}
-
           <hr className="ou-hr" />
-          <Row k={L("เครื่องพิมพ์", "Printer", "プリンター")} v={printer ? <b>{printerById(printer).name}</b> : <button type="button" className="dlink" onClick={() => go("printer")}>{L("ยังไม่ได้เลือก", "Not chosen yet", "未選択")}</button>} />
-          {!bd ? (
-            <p className="asub">{L("ใส่รายชื่อเพื่อดูราคา", "Add the list to see the price", "リストを入力すると金額が表示されます")}{prices[product] !== undefined ? ` · ${baht(prices[product])}${L("/ตัว", " / piece", "／枚")}` : ""}</p>
-          ) : (
-            <>
-              <Row k={L("ราคาต่อตัว", "Price per piece", "単価")} v={<b>{baht(bd.unitPrice)}</b>} />
-              <Row k={L(`× ${bd.totalQty} ตัว`, `× ${bd.totalQty} pieces`, `× ${bd.totalQty}枚`)} v={baht(bd.subtotal)} />
-              <Row k={L("ค่าจัดส่ง", "Shipping", "送料")} v={bd.shippingFee === 0 ? L("ฟรี", "Free", "無料") : baht(bd.shippingFee)} />
-              <hr className="ou-hr" />
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                <b>{L("ยอดรวม", "Total", "合計")}</b>
-                <b style={{ fontSize: 24, color: "var(--brand)" }}>{baht(bd.total)}</b>
-              </div>
-              <p className="dim" style={{ marginTop: 8 }}>
-                {bd.depositPct >= 100 ? L("ชำระเต็มจำนวนก่อนเริ่มผลิต", "Paid in full before production starts", "制作開始前に全額お支払いいただきます")
-                  : L(`มัดจำ ${bd.depositPct}% = ${baht(bd.depositAmount)}`, `Deposit ${bd.depositPct}% = ${baht(bd.depositAmount)}`, `前金 ${bd.depositPct}% = ${baht(bd.depositAmount)}`)}
-              </p>
-              {lang !== "th" && <p className="dim" style={{ marginTop: 4 }}>{L("", "Prices in Thai baht (THB)", "価格はタイバーツ（THB）表示です")}</p>}
-            </>
-          )}
-          {err && <p className="ou-warn" role="alert">⚠ {err}</p>}
-          <button className="abtn solid block" style={{ marginTop: 16 }} disabled={!canOrder} onClick={() => submit()}>
-            {busy ? L("กำลังสร้างออเดอร์และไฟล์งาน…", "Placing the order and making the files…", "注文と入稿データを作成中…") : L("สั่งผลิต", "Place the order", "注文する")}
-          </button>
-          <p className="dim" style={{ marginTop: 10 }}>
-            {L("ออเดอร์จะรอชำระเงิน ชำระแล้วไฟล์งานส่งเข้าผลิตทันที", "The order then waits for payment; once paid, its files go straight to production.", "ご注文はお支払い待ちとなり、お支払い後すぐに入稿データが制作に回ります。")}
-          </p>
+          {printerRow}
+          {priceRows}
+          {orderButton}
         </div>
       </div>
       )}
@@ -1222,7 +1373,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
       )}
     </PaletteSource.Provider>,
     false,
-    now !== "design",
+    !full,
   );
 }
 

@@ -52,6 +52,13 @@ type OrderItems = { size: string; qty: number; roster: { playerName: string | nu
  * there it goes where a customer's own zip goes: the admin board, and the job
  * folder on the NAS once the order is paid.
  */
+/** one side's front and back on their own, laid on the 3D model's shape (the M's) */
+function kitPieces(d: BibDesign, i: number, size: BibSize, art: Art) {
+  const pcs = piecesFor(size, i ? "B" : "A"), m = piecesFor("M", "A");
+  const one = (part: Part) => kitPieceSvg(pcs[part], m[part], drawPiece(pcs[part], part, d.sides[i], art, { ribs: ribsFor(size, part) }));
+  return { front: one("front"), back: one("back") };
+}
+
 @Injectable()
 export class BibJobService {
   private readonly log = new Logger("BibJobs");
@@ -142,22 +149,40 @@ export class BibJobService {
     for (const r of d.roster) counts[r.size] = (counts[r.size] ?? 0) + 1;
     const z = (BIB_SIZES as readonly string[]).includes(size ?? "") ? (size as BibSize) : (BIB_SIZES.find(s => counts[s]) ?? "M");
     const row = d.roster.find(r => r.size === z) ?? d.roster[0];
-    const full = await this.logo(logoUrl);
-    const png = full ? fitPng(full, PREVIEW_LOGO_PX) : undefined;
-    const logo = logoArt(d, png);
-    // the team's own font, as the print files will set it (or the note saying it couldn't be read)
-    const tf = teamFont(d, await this.font(d.fontUrl));
-    const art: Art = { font: tf.font ?? d.font, team: d.team, name: row.name, number: row.number, logo, show: d.show, textScale: d.textScale, logoLeft: d.logoLeft, logoCenter: d.logoCenter, numberCenter: d.numberCenter, numberRight: d.numberRight, sponsors: sponsorArt(await this.sponsors(d), PREVIEW_LOGO_PX) };
+    const { art, tf } = await this.previewArt(d, logoUrl, row);
     const { svg } = orderSheetSvg(d, art, z, counts, { ref: "PREVIEW", date: new Date(), ...(tf.note ? { notes: [tf.note] } : {}) });
     const sheet = { svg, size: z, sizes: BIB_SIZES.filter(s => counts[s]) };
     if (!pieces) return sheet;
-    const sides = d.sides.map((look, i) => {
-      const pcs = piecesFor(z, i ? "B" : "A");
-      const m = piecesFor("M", "A");
-      const one = (part: Part) => kitPieceSvg(pcs[part], m[part], drawPiece(pcs[part], part, look, art, { ribs: ribsFor(z, part) }));
-      return { front: one("front"), back: one("back") };
-    });
-    return { ...sheet, pieces: { map: KIT, sides } };
+    return { ...sheet, pieces: { map: KIT, sides: d.sides.map((_, i) => kitPieces(d, i, z, art)) } };
+  }
+
+  /**
+   * The bibs on the designer's rail (its names step in 3D): one side of each of these rows of the
+   * list, front and back, as `sheet`'s pieces are drawn, each with its own name, number and size.
+   */
+  async rail(input: unknown, logoUrl: string | undefined, rows: number[], side = 0) {
+    const p = BibDesignSchema.safeParse(input);
+    if (!p.success) throw new BadRequestException(p.error.issues[0]?.message ?? "แบบไม่ถูกต้อง");
+    const d = p.data;
+    const i = Math.min(side, d.sides.length - 1);
+    const { art } = await this.previewArt(d, logoUrl, d.roster[0]);
+    return {
+      map: KIT,
+      rail: rows.filter(r => d.roster[r]).map(r => {
+        const b = d.roster[r];
+        return { row: r, ...kitPieces(d, i, b.size, { ...art, name: b.name, number: b.number }) };
+      }),
+    };
+  }
+
+  /** what a preview prints for one bib: the design's art with its logos at preview size */
+  private async previewArt(d: BibDesign, logoUrl: string | undefined, row: { name: string; number: string }) {
+    const full = await this.logo(logoUrl);
+    const logo = logoArt(d, full ? fitPng(full, PREVIEW_LOGO_PX) : undefined);
+    // the team's own font, as the print files will set it (or the note saying it couldn't be read)
+    const tf = teamFont(d, await this.font(d.fontUrl));
+    const art: Art = { font: tf.font ?? d.font, team: d.team, name: row.name, number: row.number, logo, show: d.show, textScale: d.textScale, logoLeft: d.logoLeft, logoCenter: d.logoCenter, numberCenter: d.numberCenter, numberRight: d.numberRight, sponsors: sponsorArt(await this.sponsors(d), PREVIEW_LOGO_PX) };
+    return { art, tf };
   }
 
   /**
