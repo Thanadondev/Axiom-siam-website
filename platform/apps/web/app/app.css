@@ -548,6 +548,13 @@ button.st-tag:hover { border-color: rgba(255,255,255,.55); }
   .tablewrap.cards td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
   .tablewrap.cards td:nth-child(3) { grid-column: 2; grid-row: 1; align-self: start; font-size: 15px; }
 }
+/* ordering with a .zip in 3D (UploadScene): the step's form in the narrow panel */
+.up-play .ou-peek { grid-template-columns: 104px minmax(0, 1fr); }
+.up-play .ou-peek img, .up-play .ou-peek .nopic { width: 104px; max-height: 150px; }
+.up-play .ou-sizes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.up-play .dz-panel h1.ah2 { font-size: 18px; }
+.up-play .dz-panel .asub + .ah2 { margin-top: 16px; }
+.up-play[data-drag]::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 3px dashed var(--brand); border-radius: 18px; background: rgba(var(--glow-rgb), .08); pointer-events: none; }
 /* the account's rooms in 3D (AccountScene): the tabs along the top, the open one's cards down the side */
 .acc-play { --side: 430px; }
 .acc-who { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 14px 7px 8px; border-radius: 14px; background: rgba(17,18,20,.78); backdrop-filter: blur(8px); }

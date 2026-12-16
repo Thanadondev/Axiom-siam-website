@@ -65,4 +65,4 @@ export async function previewDataUrl(img: Blob, max = 1600): Promise<string | nu
   }
 }
 
-export const mb = (n: number) => `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+export const mb = (n: number) => n < 100 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;

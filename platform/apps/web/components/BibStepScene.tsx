@@ -3,8 +3,9 @@
 import { useEffect, useRef } from "react";
 import { loadThreeWithGltf, hasWebGL } from "../lib/three-cdn";
 import { loadJersey, type Jersey, type JerseyLook } from "../lib/jersey3d";
-import { loadFactoryKit, loadProcessKit } from "../lib/factory-kit";
-import { createHall, drawParcel, clamp, wobble, WALL } from "../lib/hall";
+import { loadFactoryKit } from "../lib/factory-kit";
+import { createHall, clamp, WALL } from "../lib/hall";
+import { createPiles, createDock, type CartonLabel } from "../lib/hall-bays";
 import HallTags, { type SceneTag } from "./HallTags";
 import { PRINTERS, printerModel, type PrinterId } from "../lib/printers";
 import type { Kit } from "../lib/kits";
@@ -22,7 +23,6 @@ import type { Kit } from "../lib/kits";
 export type StepStage = "printer" | "roster" | "delivery";
 
 export interface RailBib { key: string; look: JerseyLook }
-export interface CartonLabel { to: string; lines: string[]; qty: number }
 
 interface Props {
   stage: StepStage;
@@ -54,10 +54,7 @@ const PLACE: Record<PrinterId, { x: number; z: number; turn: number }> = {
   fox2h: { x: 2.35, z: -4.1, turn: -0.5 },
   fox4h: { x: 3.5, z: 0.5, turn: -0.72 },
 };
-const BIB = 0.26, RAIL_Y = 1.86, TABLE = { y: 0.7, z: 0.95, d: 0.62 };
-const PILE_MAX = 16, FOLD_H = 0.017;
-/** bibs to a carton, as the dock draws them (not a promise of how many boxes come) */
-const PER_CARTON = 30;
+const BIB = 0.26, RAIL_Y = 1.86;
 
 export default function BibStepScene(props: Props) {
   const mount = useRef<HTMLDivElement>(null);
@@ -82,7 +79,7 @@ export default function BibStepScene(props: Props) {
         inset: () => latest.current.inset, tags: () => latest.current.tags, onLost: () => latest.current.onFail(),
       });
       cleanup = () => hall.dispose();
-      const { scene, still, phone, env, anchors, keep, V, std, basic, add, paint, canvasTexture, adopt, prop, stripe, lamp, tapBox, back, shape } = hall;
+      const { scene, still, phone, env, anchors, keep, V, std, basic, add, paint, adopt, prop, stripe, lamp, tapBox, back } = hall;
 
       // ---------- bay 1: the printers ----------
       const feeds: { id: PrinterId; map: any }[] = [];
@@ -125,33 +122,12 @@ export default function BibStepScene(props: Props) {
         }));
       })());
 
-      // ---------- folded bibs, in piles ----------
-      const foldCanvas = document.createElement("canvas");
-      foldCanvas.width = 256; foldCanvas.height = 192;
-      const foldTex = canvasTexture(foldCanvas);
-      const foldTop = std({ map: foldTex, roughness: 0.9 }), foldSide = std({ color: 0xffffff, roughness: 0.95 });
-      const foldGeo = keep(new THREE.BoxGeometry(0.3, FOLD_H * 0.88, 0.22));
-      const foldMats = [foldSide, foldSide, foldTop, foldSide, foldSide, foldSide];
-      let foldIs = "";
-      const paintFold = () => {
-        const f = latest.current.fold, k = `${f.body}${f.trim}`;
-        if (k === foldIs) return;
-        foldIs = k;
-        const x = foldCanvas.getContext("2d")!;
-        x.fillStyle = f.body; x.fillRect(0, 0, 256, 192);
-        x.fillStyle = "rgba(0,0,0,.13)"; x.fillRect(0, 0, 14, 192); x.fillRect(242, 0, 14, 192); x.fillRect(0, 184, 256, 8);
-        x.strokeStyle = f.trim; x.lineWidth = 13;
-        x.beginPath(); x.ellipse(128, 0, 46, 40, 0, 0, Math.PI); x.stroke();
-        foldTex.needsUpdate = true;
-        foldSide.color.set(f.body).convertSRGBToLinear();
-      };
+      const piles = createPiles(THREE, hall, BAY.roster), dock = createDock(THREE, hall, BAY.delivery);
 
       // ---------- bay 2: the team's rail ----------
       type Hung = { j: Jersey; holder: any; row: number; key: string };
       const hung: Hung[] = [];
       let railUp: Promise<void> | null = null, hanging = false;
-      const piles = new THREE.Group();
-      let pileIs = "", pileIn = 0;
       const buildRail = () => (railUp ??= (async () => {
         const X = BAY.roster;
         const chrome = std({ color: 0x9aa0a7, metalness: 0.9, roughness: 0.26, envMap: env });
@@ -160,12 +136,7 @@ export default function BibStepScene(props: Props) {
           add(new THREE.CylinderGeometry(0.016, 0.016, RAIL_Y, 14), chrome, X + s * 2.6, RAIL_Y / 2, 0);
           add(new THREE.CylinderGeometry(0.016, 0.016, 0.9, 12), chrome, X + s * 2.6, 0.03, 0).rotation.x = Math.PI / 2;
         }
-        // the table the piles stand on
-        const wood = std({ color: 0xcfc7b8, roughness: 0.6 }), steel = std({ color: 0x1b1d20, metalness: 0.6, roughness: 0.4 });
-        add(new THREE.BoxGeometry(3.3, 0.045, TABLE.d), wood, X, TABLE.y - 0.0225, TABLE.z).castShadow = true;
-        for (const sx of [-1.55, 1.55]) for (const sz of [-0.25, 0.25]) add(new THREE.BoxGeometry(0.045, TABLE.y - 0.045, 0.045), steel, X + sx, (TABLE.y - 0.045) / 2, TABLE.z + sz).castShadow = true;
-        piles.position.set(X, TABLE.y, TABLE.z);
-        scene.add(piles);
+        piles.build();
         lamp(X - 2.4, -1.5); lamp(X, -1.5); lamp(X + 2.4, -1.5);
         const kit = await loadFactoryKit(THREE);
         if (dead) return;
@@ -214,96 +185,14 @@ export default function BibStepScene(props: Props) {
           }
         } finally { hanging = false; }
       };
-      const syncPiles = () => {
-        const list = latest.current.sizes.filter(s => s.count > 0);
-        const k = list.map(s => `${s.id}${s.count}`).join();
-        if (k === pileIs) return;
-        pileIs = k;
-        pileIn = performance.now();
-        piles.clear();
-        for (const a of Array.from(anchors.keys())) if (a.startsWith("size:")) anchors.delete(a);
-        const gap = Math.min(phone() ? 0.36 : 0.46, (phone() ? 1.75 : 3) / Math.max(1, list.length)), small = Math.min(1, gap / 0.34);
-        list.forEach((s, i) => {
-          const x = (i - (list.length - 1) / 2) * gap, n = Math.min(PILE_MAX, s.count);
-          for (let q = 0; q < n; q++) {
-            const m = new THREE.Mesh(foldGeo, foldMats);
-            m.position.set(x + wobble(q, i) * 0.014, FOLD_H * (q + 0.5), wobble(q, i + 9) * 0.014);
-            m.rotation.y = wobble(q, i + 4) * 0.07;
-            m.scale.set(small, 1, small);
-            m.userData.y = m.position.y; m.userData.wait = q * 28 + i * 60;
-            m.castShadow = m.receiveShadow = true;
-            piles.add(m);
-          }
-          anchors.set(`size:${s.id}`, { x: BAY.roster + x, y: TABLE.y - 0.07, z: TABLE.z + TABLE.d / 2 + 0.02 });
-        });
-      };
-
-      // ---------- bay 3: the loading dock ----------
-      let dockUp: Promise<void> | null = null;
-      let boxOf: (() => any) | null = null;
-      const boxes: { g: any; y: number; in: number }[] = [];
-      const labelCanvas = document.createElement("canvas");
-      labelCanvas.width = 768; labelCanvas.height = 480;
-      const labelTex = canvasTexture(labelCanvas, 8);
-      const slip = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.5, 0.3125)), std({ map: labelTex, roughness: 0.8 }));
-      let labelIs = "";
-      const paintLabel = () => {
-        const l = latest.current.label, k = JSON.stringify(l);
-        if (k === labelIs) return;
-        labelIs = k;
-        drawParcel(labelCanvas.getContext("2d")!, { to: l.to, lines: l.lines, foot: `${l.qty || "—"} PCS` });
-        labelTex.needsUpdate = true;
-      };
-      const PALLET = { x: BAY.delivery - 0.5, z: 1.5 };
-      const syncBoxes = () => {
-        if (!boxOf) return;
-        const want = clamp(Math.ceil(latest.current.label.qty / PER_CARTON), 1, 12);
-        while (boxes.length > want) scene.remove(boxes.pop()!.g);
-        while (boxes.length < want) {
-          const i = boxes.length, layer = Math.floor(i / 4), k = i % 4;
-          const g = boxOf();
-          const y = 0.14 + layer * 0.402;
-          g.position.set(PALLET.x + (k % 2 ? 0.305 : -0.305), y, PALLET.z + (k < 2 ? 0.205 : -0.205));
-          g.userData.x = g.position.x;
-          g.rotation.y = wobble(i, 3) * 0.03;
-          scene.add(g);
-          boxes.push({ g, y, in: performance.now() + (i % 4) * 90 });
-        }
-        // one alone stands in the middle; the first one wears the label, facing the camera
-        boxes[0].g.position.x = want === 1 ? PALLET.x : boxes[0].g.userData.x;
-        boxes[0].g.add(slip);
-        slip.position.set(0, 0.2, 0.2025);
-        anchors.set("cartons", { x: PALLET.x, y: 0.14 + Math.ceil(want / 4) * 0.402 + 0.12, z: PALLET.z });
-      };
-      const buildDock = () => (dockUp ??= (async () => {
-        const X = BAY.delivery;
-        stripe(X - 0.5, 2.5, 3, 0.07); stripe(X - 2, 1.5, 0.07, 2.07); stripe(X + 1, 1.5, 0.07, 2.07);
-        hall.dockDoor(X + 2.2);
-        lamp(X - 3.2, -0.6); lamp(X, -0.6); lamp(X + 3.2, -0.6);
-        const [line, kit] = await Promise.all([loadProcessKit(THREE), loadFactoryKit(THREE)]);
-        if (dead) return;
-        scene.add(prop(line, "delivery_truck", X + 1.5, -4.4));
-        anchors.set("truck", { x: X + 1.2, y: 3.4, z: -3.2 });
-        scene.add(prop(line, "pack_table", X - 3.6, -2.2, 0.5));
-        scene.add(prop(kit, "trolley", X + 1.75, 0.5, -0.6));
-        const pallet = prop(kit, "pallet", PALLET.x, PALLET.z);
-        pallet.scale.set(1.06, 1, 0.9);
-        scene.add(pallet, prop(kit, "pallet", X - 4.6, -5.4, 0.2));
-        boxOf = () => prop(kit, "carton", 0, 0);
-        syncBoxes();
-      })());
-
       // ---------- the camera: where each step is seen from ----------
       const shot = () => {
-        const p = latest.current, a = shape();
+        const p = latest.current;
         if (p.stage === "roster") {
           const at = V(BAY.roster, phone() ? 1.0 : 1.1, 0.2);
           return { at, from: at.clone().add(V(0, 0.42, 4.3).multiplyScalar(back(phone() ? 0.72 : 1.15))), turn: 0.7 };
         }
-        if (p.stage === "delivery") {
-          const at = V(BAY.delivery - (a < 0.9 ? 0.4 : 0.1), 1.05, 0);
-          return { at, from: at.clone().add(V(-1.3, 0.85, 6.4).multiplyScalar(back(1.05))), turn: 0.7 };
-        }
+        if (p.stage === "delivery") return dock.shot();
         const id = p.overview ? null : p.printer;
         if (!id) {
           const at = V(BAY.printer, 1.0, -1.2);
@@ -312,13 +201,12 @@ export default function BibStepScene(props: Props) {
         const m = PLACE[id], at = V(BAY.printer + m.x, 0.9, m.z), look = m.turn + Math.sign(m.x) * 0.16;
         return { at, from: at.clone().add(V(Math.sin(look) * 5, 1.25, Math.cos(look) * 5).multiplyScalar(back(1.05))), turn: 0.6 };
       };
-      const build = (s: StepStage) => (s === "printer" ? buildPrinters() : s === "roster" ? buildRail() : buildDock());
+      const build = (s: StepStage) => (s === "printer" ? buildPrinters() : s === "roster" ? buildRail() : dock.build(() => dead));
       const sync = () => {
         const p = latest.current;
-        paintFold();
-        paintLabel();
-        syncPiles();
-        syncBoxes();
+        piles.fold(p.fold);
+        piles.set(p.sizes.filter(s => s.count > 0));
+        dock.set(p.label);
         build(p.stage).catch(() => { /* the hall is whole without a model */ });
         if (p.stage === "roster") void syncRail();
         ring.visible = !!p.printer;
@@ -342,17 +230,8 @@ export default function BibStepScene(props: Props) {
           h.holder.rotation.y += (turn - h.holder.rotation.y) * ease;
         }
         if (p.bibs.length) anchors.set("bib", { x: BAY.roster, y: RAIL_Y + 0.06, z: 0.24 });
-        const since = now - pileIn;
-        if (since < 2500) for (const m of piles.children) {
-          const t = still ? 1 : clamp((since - m.userData.wait) / 260, 0, 1);
-          m.visible = t > 0;
-          m.position.y = m.userData.y + (1 - t) * (1 - t) * 0.5;
-        }
-        for (const b of boxes) {
-          const t = still ? 1 : clamp((now - b.in) / 380, 0, 1);
-          b.g.visible = t > 0;
-          b.g.position.y = b.y + (1 - t) * (1 - t) * 0.9;
-        }
+        piles.tick(now);
+        dock.tick(now);
       };
 
       api.current = { sync, fit: hall.fit };
@@ -366,7 +245,7 @@ export default function BibStepScene(props: Props) {
       sync();
       // the rail and the dock are next door to each other: whichever comes first, the other is built
       // soon after, so the flight there finds it. (The print room opens onto the dressing room, a scene of its own)
-      const later = window.setTimeout(() => { if (latest.current.stage !== "printer") { buildRail().catch(() => {}); buildDock().catch(() => {}); } }, 2500);
+      const later = window.setTimeout(() => { if (latest.current.stage !== "printer") { buildRail().catch(() => {}); dock.build(() => dead).catch(() => {}); } }, 2500);
 
       cleanup = () => {
         clearTimeout(later);
