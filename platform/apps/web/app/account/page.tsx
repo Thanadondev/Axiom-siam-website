@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useAuth, type User } from "../../lib/auth-context";
 import { apiFetch } from "../../lib/api";
 import AppShell from "../../components/AppShell";
@@ -11,6 +12,11 @@ import { STEPS, SHIP_STEP } from "../../lib/production-steps";
 import { tri, locale, useLang } from "../../lib/i18n";
 import { orderStatus, summaryIn } from "../../lib/order-text";
 import SoonTag from "../../components/SoonTag";
+import AccountScene, { ORDERS_SHOWN, PICS_SHOWN, ADDRESSES_SHOWN, type OrderBox, type Pic } from "../../components/AccountScene";
+import type { SceneTag } from "../../components/HallTags";
+import { useCover, useTopOnReload } from "../../lib/use-cover";
+import { defaultConfig, kitById } from "../../lib/kits";
+import type { JerseyLook } from "../../lib/jersey3d";
 
 interface Address {
   id: string;
@@ -43,6 +49,17 @@ const COUNTRY: Record<string, [string, string, string]> = {
 type AccTab = "orders" | "designs" | "purchases" | "shop" | "profile" | "address" | "security";
 const ACC_TABS: AccTab[] = ["orders", "designs", "purchases", "shop", "profile", "address", "security"];
 
+/** the locker's bib: the house colours, the team's (or their own) name on its back */
+const BIB_KIT = kitById("bib")!;
+const BIB_CONFIG = defaultConfig(BIB_KIT);
+const NO_ITEMS: never[] = [];
+const pageOf = <T,>(list: T[], i: number, n: number) => { const from = Math.floor(Math.max(0, i) / n) * n; return list.slice(from, from + n); };
+
+/**
+ * /account: the team's rooms in 3D (AccountScene), one per tab, with the tab's list or form floating
+ * beside it: pick a carton or a picture in the scene and its line lights up in the list, and the
+ * other way round. Without WebGL it is the plain page: a menu and the tab.
+ */
 export default function AccountPage() {
   const { user, token, loading, setUser } = useAuth(); // logout lives in the header user menu
   // every tab is in Thai / English / Japanese (teams in Japan order by zip)
@@ -96,6 +113,7 @@ export default function AccountPage() {
 
   // ---------- production orders ----------
   const [orders, setOrders] = useState<any[]>([]);
+  const [twofa, setTwofa] = useState(false);
   useEffect(() => {
     if (!token) return;
     apiFetch<any[]>("/orders", { token }).then(setOrders).catch(() => { /* orders API may not be running yet */ });
@@ -117,6 +135,61 @@ export default function AccountPage() {
     const row = tabsRef.current, on = row?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (row && on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
   }, [tab, user, orders.length, designs.length]);
+
+  // ---------- the 3D rooms: what stands in each, and which one is picked
+  const router = useRouter();
+  const [no3d, setNo3d] = useState(false);
+  const { play, top: playTop, side: playSide, cover, style: playStyle } = useCover();
+  useTopOnReload();
+  const [picks, setPicks] = useState<Partial<Record<AccTab, string>>>({});
+  const listed: { id: string }[] = tab === "orders" ? orders : tab === "designs" ? designs
+    : tab === "purchases" ? purchases : tab === "shop" ? listings?.items ?? NO_ITEMS : tab === "address" ? addrs : NO_ITEMS;
+  const at = Math.max(0, listed.findIndex(x => x.id === picks[tab])), sel = listed[at]?.id ?? null;
+  const pick = useCallback((id: string) => setPicks(p => ({ ...p, [tab]: id })), [tab]);
+  // the list follows the scene: the picked one's line comes into the panel's view (the panel's only, never the page's)
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = panel.current, row = box?.querySelector<HTMLElement>(`[data-item="${picks[tab]}"]`);
+    if (!box || !row || box.scrollHeight <= box.clientHeight) return;
+    const b = box.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (r.top < b.top + 8 || r.bottom > b.bottom - 8) box.scrollTo({ top: box.scrollTop + r.top - b.top - (b.height - r.height) / 2, behavior: "smooth" });
+  }, [picks, tab]);
+  const orderAt = tab === "orders" ? at : Math.max(0, orders.findIndex(o => o.id === picks.orders));
+  const orderBoxes = useMemo<OrderBox[]>(() => pageOf(orders, orderAt, ORDERS_SHOWN).map(o => ({
+    id: o.id, no: o.orderNo, status: orderStatus(lang, o.status),
+    tone: ["cancelled", "refunded"].includes(o.status) ? "off" : ["delivered", "completed"].includes(o.status) ? "done" : o.status === "pending" ? "wait" : "go",
+    sub: new Date(o.createdAt).toLocaleDateString(locale(lang)), total: "฿" + o.total.toLocaleString(locale(lang)),
+  })), [orders, Math.floor(orderAt / ORDERS_SHOWN), lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const boardPage = Math.floor(at / PICS_SHOWN);
+  const boards = useMemo(() => {
+    const on = (t: AccTab) => (t === tab ? boardPage * PICS_SHOWN : 0);
+    const priced = (x: any, id: string): Pic => ({ id, name: x.name, url: x.previewUrl, sub: baht(x.price) });
+    return {
+      designs: pageOf(designs, on("designs"), PICS_SHOWN).map((d): Pic => ({ id: d.id, name: d.name, url: d.previewUrl, sub: new Date(d.updatedAt).toLocaleDateString(locale(lang)) })),
+      purchases: pageOf(purchases, on("purchases"), PICS_SHOWN).map(p => priced(p, p.id)),
+      shop: pageOf(listings?.items ?? [], on("shop"), PICS_SHOWN).map(x => priced(x, x.id)),
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [designs, purchases, listings, tab, boardPage, lang]);
+  const addressPage = tab === "address" ? Math.floor(at / ADDRESSES_SHOWN) : 0;
+  const addressBoxes = useMemo(() => pageOf(addrs, addressPage * ADDRESSES_SHOWN, ADDRESSES_SHOWN).map(a => ({
+    id: a.id, to: a.recipient, lines: [[a.line1, a.line2].filter(Boolean).join(" "), [a.district, a.province].filter(Boolean).join(" "), a.postalCode].filter(Boolean),
+    foot: a.label || (COUNTRY[a.country] ? L(...COUNTRY[a.country]) : a.country), mark: a.isDefault ? `★ ${L("ค่าเริ่มต้น", "DEFAULT", "既定")}` : "THIS SIDE UP ↑",
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  })), [addrs, addressPage, lang]);
+  // the form's own words, so the plate and the bib change as they are typed
+  const plateName = pf.fullName.trim() || user?.email.split("@")[0] || "", plateTeam = pf.companyName.trim();
+  const plate = useMemo(() => ({ name: plateName, team: plateTeam }), [plateName, plateTeam]);
+  const look = useMemo<JerseyLook>(() => ({
+    colors: BIB_CONFIG.colors, pattern: BIB_CONFIG.pattern, trim: BIB_CONFIG.trim, fabric: BIB_CONFIG.fabric,
+    name: (plateTeam || plateName).toUpperCase().slice(0, 16), number: BIB_CONFIG.number, font: "block",
+  }), [plateTeam, plateName]);
+  const verified = !!user?.isVerified;
+  const safe = useMemo(() => ({ mail: verified, twofa }), [verified, twofa]);
+  useEffect(() => {
+    if (token) apiFetch<{ enabled: boolean }>("/auth/2fa", { token }).then(s => setTwofa(!!s.enabled)).catch(() => {});
+  }, [token]);
+  const fail3d = useCallback(() => setNo3d(true), []);
   async function publishDesign(d: DesignItem) {
     if (!confirm(L(
       "⚠️ ข้อตกลง & ลิขสิทธิ์\n\n" +
@@ -223,37 +296,9 @@ export default function AccountPage() {
     { id: "security", label: L("ความปลอดภัย", "Security", "セキュリティ") },
   ];
 
-  return (
-    <AppShell wide lang={lang} onLang={setLang}>
-      <section className="ax-acc-hero">
-        <span className="avatar" aria-hidden="true">{name.trim()[0]?.toUpperCase()}</span>
-        <div className="who">
-          <div className="eyebrow">{L("บัญชีของฉัน", "My account", "マイアカウント")}</div>
-          <h1 className="ax-display">{name}</h1>
-          <p className="asub" style={{ margin: 0 }}>{user.email}{user.companyName ? ` · ${user.companyName}` : ""}</p>
-          <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-            <span className={`tag ${user.isVerified ? "green" : ""}`}>{user.isVerified ? L("ยืนยันอีเมลแล้ว", "Email confirmed", "メール確認済み") : L("ยังไม่ยืนยันอีเมล", "Email not confirmed", "メール未確認")}</span>
-            {user.role !== "customer" && <span className="tag blue">{user.role}</span>}
-          </div>
-        </div>
-        <div className="ax-acc-stats">
-          <button type="button" onClick={() => setTab("orders")}><b>{active}</b><span>{L("ออเดอร์ที่กำลังดำเนินการ", "Orders in progress", "進行中のご注文")}</span></button>
-          <button type="button" onClick={() => setTab("designs")}><b>{designs.length}</b><span>{L("ดีไซน์ที่บันทึก", "Saved designs", "保存したデザイン")}</span></button>
-          <button type="button" onClick={() => setTab("purchases")}><b>{purchases.length}</b><span>{L("ลายที่ซื้อ", "Bought designs", "購入したデザイン")}</span></button>
-        </div>
-      </section>
-
-      <div className="ax-acc">
-        <nav ref={tabsRef} className="ax-acc-nav" aria-label={L("หมวดบัญชี", "Account sections", "アカウントメニュー")} role="tablist">
-          {TABS.map(t => (
-            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
-              {t.label}{t.n ? <span>{t.n}</span> : null}
-            </button>
-          ))}
-          <Link href="/order/bib" className="abtn solid" style={{ marginTop: 14 }}>{L("ออกแบบเอี๊ยมบนเว็บ", "Design bibs", "ビブスをデザイン")}</Link>
-          <Link href="/order/upload" className="abtn ghost" style={{ marginTop: 8 }}>{L("สั่งผลิตด้วยไฟล์ .zip", "Order with your .zip", ".zipで入稿・注文")}</Link>
-        </nav>
-        <div className="ax-acc-body" role="tabpanel">
+  const mark = (id: string) => (!no3d && id === sel ? "" : undefined);
+  const body = (
+    <>
 {tab === "orders" && (<>
       {/* production orders */}
       {(
@@ -272,7 +317,7 @@ export default function AccountPage() {
               <thead><tr><th>{L("เลขออเดอร์", "Order", "注文番号")}</th><th>{L("สเปก", "Item", "内容")}</th><th>{L("ยอดรวม", "Total", "合計")}</th><th>{L("สถานะ", "Status", "状況")}</th><th></th></tr></thead>
               <tbody>
                 {orders.map((o) => (
-                  <tr key={o.id}>
+                  <tr key={o.id} data-item={o.id} data-sel={mark(o.id)}>
                     <td><b>{o.orderNo}</b><div className="dim">{new Date(o.createdAt).toLocaleDateString(locale(lang))}</div></td>
                     <td className="dim">{summaryIn(lang, o.fabricSummary)}</td>
                     <td><b>฿{o.total.toLocaleString(locale(lang))}</b></td>
@@ -300,7 +345,7 @@ export default function AccountPage() {
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12, marginTop: 12 }}>
             {designs.map((d) => (
-              <div key={d.id} style={{ border: "1px solid var(--border)", borderRadius: 12, overflow: "hidden", background: "var(--soft)" }}>
+              <div key={d.id} data-item={d.id} data-sel={mark(d.id)} style={{ border: "1px solid var(--border)", borderRadius: 12, overflow: "hidden", background: "var(--soft)" }}>
                 <div style={{ position: "relative", background: "#fff", aspectRatio: "4 / 3", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
                   {/\(\d+\s*ตัว\)/.test(d.name) && (
                     <span style={{ position: "absolute", top: 6, left: 6, background: "var(--brand)", color: "var(--on-brand)", fontSize: 10, fontWeight: 700, padding: "2px 7px", borderRadius: 20 }}>{L("🧾 ออเดอร์ทีม", "🧾 Team order", "🧾 チーム注文")}</span>
@@ -338,7 +383,7 @@ export default function AccountPage() {
           )}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12, marginTop: 12 }}>
             {purchases.map((p) => (
-              <div key={p.purchaseId} style={{ border: "1px solid var(--border)", borderRadius: 12, overflow: "hidden", background: "var(--soft)" }}>
+              <div key={p.purchaseId} data-item={p.id} data-sel={mark(p.id)} style={{ border: "1px solid var(--border)", borderRadius: 12, overflow: "hidden", background: "var(--soft)" }}>
                 <div style={{ background: "#fff", aspectRatio: "4 / 3", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
                   {p.previewUrl ? <img src={p.previewUrl} alt={p.name} style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <span style={{ color: "#94a3b8", fontSize: 12 }}>—</span>}
                 </div>
@@ -364,7 +409,7 @@ export default function AccountPage() {
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12, marginTop: 12 }}>
             {listings.items.map((t) => (
-              <div key={t.id} style={{ border: "1px solid var(--border)", borderRadius: 12, overflow: "hidden", background: "var(--soft)" }}>
+              <div key={t.id} data-item={t.id} data-sel={mark(t.id)} style={{ border: "1px solid var(--border)", borderRadius: 12, overflow: "hidden", background: "var(--soft)" }}>
                 <div style={{ background: "#fff", aspectRatio: "4 / 3", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
                   {t.previewUrl ? <img src={t.previewUrl} alt={t.name} style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <span style={{ color: "#94a3b8", fontSize: 12 }}>—</span>}
                 </div>
@@ -431,7 +476,7 @@ export default function AccountPage() {
 
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
           {addrs.map((a) => (
-            <div key={a.id} className="addr">
+            <div key={a.id} className="addr" data-item={a.id} data-sel={mark(a.id)}>
               <div style={{ fontWeight: 700, fontSize: 14 }}>
                 {a.recipient}{a.label ? <span className="asub" style={{ fontWeight: 400 }}> · {a.label}</span> : null}
                 {a.isDefault && <span className="tag blue default">{L("ค่าเริ่มต้น", "Default", "既定")}</span>}
@@ -507,8 +552,120 @@ export default function AccountPage() {
 </>)}
           {tab === "security" && (<>
             <SecurityCard lang={lang} />
-            <TwoFactorCard lang={lang} />
+            <TwoFactorCard lang={lang} onChange={setTwofa} />
           </>)}
+    </>
+  );
+
+  if (no3d) return (
+    <AppShell wide lang={lang} onLang={setLang}>
+      <section className="ax-acc-hero">
+        <span className="avatar" aria-hidden="true">{name.trim()[0]?.toUpperCase()}</span>
+        <div className="who">
+          <div className="eyebrow">{L("บัญชีของฉัน", "My account", "マイアカウント")}</div>
+          <h1 className="ax-display">{name}</h1>
+          <p className="asub" style={{ margin: 0 }}>{user.email}{user.companyName ? ` · ${user.companyName}` : ""}</p>
+          <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+            <span className={`tag ${user.isVerified ? "green" : ""}`}>{user.isVerified ? L("ยืนยันอีเมลแล้ว", "Email confirmed", "メール確認済み") : L("ยังไม่ยืนยันอีเมล", "Email not confirmed", "メール未確認")}</span>
+            {user.role !== "customer" && <span className="tag blue">{user.role}</span>}
+          </div>
+        </div>
+        <div className="ax-acc-stats">
+          <button type="button" onClick={() => setTab("orders")}><b>{active}</b><span>{L("ออเดอร์ที่กำลังดำเนินการ", "Orders in progress", "進行中のご注文")}</span></button>
+          <button type="button" onClick={() => setTab("designs")}><b>{designs.length}</b><span>{L("ดีไซน์ที่บันทึก", "Saved designs", "保存したデザイン")}</span></button>
+          <button type="button" onClick={() => setTab("purchases")}><b>{purchases.length}</b><span>{L("ลายที่ซื้อ", "Bought designs", "購入したデザイン")}</span></button>
+        </div>
+      </section>
+
+      <div className="ax-acc">
+        <nav ref={tabsRef} className="ax-acc-nav" aria-label={L("หมวดบัญชี", "Account sections", "アカウントメニュー")} role="tablist">
+          {TABS.map(t => (
+            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
+              {t.label}{t.n ? <span>{t.n}</span> : null}
+            </button>
+          ))}
+          <Link href="/order/bib" className="abtn solid" style={{ marginTop: 14 }}>{L("ออกแบบเอี๊ยมบนเว็บ", "Design bibs", "ビブスをデザイン")}</Link>
+          <Link href="/order/upload" className="abtn ghost" style={{ marginTop: 8 }}>{L("สั่งผลิตด้วยไฟล์ .zip", "Order with your .zip", ".zipで入稿・注文")}</Link>
+        </nav>
+        <div className="ax-acc-body" role="tabpanel">
+          {body}
+        </div>
+      </div>
+    </AppShell>
+  );
+
+  // ---------- the boxes over the scene
+  const go = (href: string) => () => router.push(href);
+  const none = (title: string, value: string, href: string): SceneTag[] => [{ id: "none", at: "none", title, value, on: true, onPick: go(href) }];
+  const order = tab === "orders" ? orders[at] : null, design = tab === "designs" ? designs[at] : null;
+  const bought = tab === "purchases" ? purchases[at] : null, sold = tab === "shop" ? listings?.items[at] : null, addr = tab === "address" ? addrs[at] : null;
+  const tags: SceneTag[] =
+    tab === "orders" ? (order
+      ? [{ id: "sel", at: "sel", on: true, title: order.orderNo, value: <>{orderStatus(lang, order.status)} · ฿{order.total.toLocaleString(locale(lang))} · <u>{L("ดูรายละเอียด", "Details", "詳細")}</u></>, onPick: go(`/orders/${order.id}`) }]
+      : none(L("ยังไม่มีออเดอร์", "No orders yet", "ご注文はまだありません"), L("เริ่มออกแบบเอี๊ยม →", "Design bibs →", "ビブスをデザイン →"), "/order/bib"))
+    : tab === "designs" ? (design
+      ? [{ id: "sel", at: "sel", on: true, title: design.name, value: <u>{L("เปิดดีไซน์นี้", "Open this design", "このデザインを開く")}</u>, onPick: go(design.kit ? `/shop/${design.kit}?design=${design.id}` : `/design?design=${design.id}`) }]
+      : none(L("ยังไม่มีดีไซน์ที่บันทึก", "No saved designs yet", "保存したデザインはまだありません"), L("เริ่มออกแบบเอี๊ยม →", "Design bibs →", "ビブスをデザイン →"), "/order/bib"))
+    : tab === "purchases" ? (bought
+      ? [{ id: "sel", at: "sel", on: true, title: bought.name, value: <u>{L("เปิดใช้ลายนี้", "Use this design", "このデザインを使う")}</u>, onPick: go(`/design?template=${bought.id}`) }]
+      : none(L("ยังไม่มีลายที่ซื้อ", "No bought designs yet", "購入したデザインはまだありません"), L("ไปที่ตลาดลาย →", "Browse the marketplace →", "マーケットを見る →"), "/templates"))
+    : tab === "shop" ? (sold
+      ? [{ id: "sel", at: "sel", on: true, title: sold.name, value: <>{baht(sold.price)} · {L(`ขายแล้ว ${sold.salesCount} ครั้ง`, `${sold.salesCount} sold`, `販売数 ${sold.salesCount}`)}</> }]
+      : [{ id: "none", at: "none", on: true, title: L("ยังไม่ได้วางขายลาย", "Nothing on sale yet", "まだ出品していません"), value: L("เลือกจากดีไซน์ของฉัน →", "Pick one of your designs →", "マイデザインから選ぶ →"), onPick: () => setTab("designs") }])
+    : tab === "address" ? (addr
+      ? [{ id: "sel", at: "sel", on: true, title: addr.recipient, value: addr.isDefault ? L("ที่อยู่เริ่มต้น", "Default address", "既定のお届け先") : addr.label || addr.province || addr.postalCode }]
+      : [{ id: "none", at: "none", on: true, title: L("ยังไม่มีที่อยู่จัดส่ง", "No delivery address yet", "お届け先はまだありません"), value: L("+ เพิ่มที่อยู่", "+ Add an address", "+ 住所を追加"), onPick: startNew }])
+    : tab === "security" ? [
+      { id: "mail", at: "mail", on: verified, title: L("อีเมล", "Email", "メール"), value: verified ? L("ยืนยันแล้ว", "Confirmed", "確認済み") : L("ยังไม่ยืนยัน", "Not confirmed", "未確認") },
+      { id: "twofa", at: "twofa", on: twofa, title: L("ยืนยัน 2 ขั้นตอน", "Two-step sign-in", "2段階認証"), value: twofa ? L("เปิดอยู่", "On", "オン") : L("ยังไม่เปิด", "Off", "オフ") },
+    ]
+    : [{ id: "plate", at: "plate", on: true, title: L("ล็อกเกอร์ของคุณ", "Your locker", "あなたのロッカー"), value: L("แก้ชื่อแล้วป้ายกับเสื้อเปลี่ยนตาม", "Change the name and the plate and bib follow", "名前を変えるとプレートとビブスも変わります") }];
+  const label = TABS.find(t => t.id === tab)!.label;
+
+  return (
+    <AppShell wide lang={lang} onLang={setLang}>
+      <div className="dz-play st-play acc-play" ref={play} style={playStyle}>
+        <div className="dz-stage">
+          <AccountScene stage={tab} orders={orderBoxes} boards={boards} addresses={addressBoxes} selected={sel} onSelect={pick}
+            plate={plate} kit={BIB_KIT} look={look} safe={safe} tags={tags} inset={cover} onFail={fail3d} ariaLabel={label} />
+          <div className="bd-3d-ctl">
+            {listed.length > 1 && <>
+              <button type="button" disabled={at <= 0} onClick={() => pick(listed[at - 1].id)} aria-label={L("ก่อนหน้า", "Previous", "前へ")}>‹</button>
+              <span className="acc-n">{at + 1} / {listed.length}</span>
+              <button type="button" disabled={at >= listed.length - 1} onClick={() => pick(listed[at + 1].id)} aria-label={L("ถัดไป", "Next", "次へ")}>›</button>
+            </>}
+          </div>
+        </div>
+        <div className="dz-top" ref={playTop}>
+          <div className="acc-who">
+            <span className="avatar" aria-hidden="true">{name.trim()[0]?.toUpperCase()}</span>
+            <div>
+              <h1>{name}</h1>
+              <p>{user.companyName || user.email}</p>
+            </div>
+            <span className={`tag ${user.isVerified ? "green" : ""}`}>{user.isVerified ? L("ยืนยันอีเมลแล้ว", "Email confirmed", "メール確認済み") : L("ยังไม่ยืนยันอีเมล", "Email not confirmed", "メール未確認")}</span>
+            {user.role !== "customer" && <span className="tag blue">{user.role}</span>}
+          </div>
+          <nav ref={tabsRef} className="acc-tabs" aria-label={L("หมวดบัญชี", "Account sections", "アカウントメニュー")} role="tablist">
+            {TABS.map(t => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
+                {t.label}{t.n ? <span>{t.n}</span> : null}
+              </button>
+            ))}
+          </nav>
+        </div>
+        <div className="dz-side" ref={playSide}>
+          <div className="dz-panel ax-acc-body" ref={panel} role="tabpanel" aria-label={label}
+            onClick={e => { const it = (e.target as HTMLElement).closest<HTMLElement>("[data-item]"); if (it?.dataset.item) pick(it.dataset.item); }}>
+            {body}
+          </div>
+          <div className="acard dz-sum">
+            <p className="dim st-price">{L("ออเดอร์ที่กำลังดำเนินการ", "Orders in progress", "進行中のご注文")} <b>{active}</b></p>
+            <div className="bd-stepnav dz-nav">
+              <Link href="/order/upload" className="abtn ghost">{L("ส่งไฟล์ .zip", "Send a .zip", ".zipで入稿")}</Link>
+              <Link href="/order/bib" className="abtn solid">{L("ออกแบบเอี๊ยม", "Design bibs", "ビブスをデザイン")}</Link>
+            </div>
+          </div>
         </div>
       </div>
     </AppShell>

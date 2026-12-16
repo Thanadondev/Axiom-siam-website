@@ -7,7 +7,9 @@ import AppShell from "../../../components/AppShell";
 import VerifyEmailNotice, { isUnverified } from "../../../components/VerifyEmailNotice";
 import SwatchPicker, { PaletteSource, usePalette, loadPalette, nearestSwatch, type Swatch } from "../../../components/SwatchPicker";
 import { PRINTERS, paletteOf, printerById, printerImage, type PrinterId } from "../../../lib/printers";
-import BibStepScene, { type RailBib, type SceneTag } from "../../../components/BibStepScene";
+import BibStepScene, { type RailBib } from "../../../components/BibStepScene";
+import type { SceneTag } from "../../../components/HallTags";
+import { useCover, useTopOnReload } from "../../../lib/use-cover";
 import ColorChart from "../../../components/ColorChart";
 import LockerScene, { type LockerView, type LockerHandle, type PrintSpot, type GarmentPick, type PrintMap } from "../../../components/LockerScene";
 import BibCallouts, { type Callout } from "../../../components/BibCallouts";
@@ -269,37 +271,10 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
     if (!restored) return;
     saveDraft({ v: DRAFT_V, from: from ?? null, step, printer, product, team, font, teamFont, show, textScale, logoPos, numberPos, sides, logo, sponsors, rosterText, run, delivery, note });
   }, [restored, from, step, printer, product, team, font, teamFont, show, textScale, logoPos, numberPos, sides, logo, sponsors, rosterText, run, delivery, note]);
-  // a reload opens at the top: the browser's own remembered place is from a page laid out otherwise
-  // (it put the step bar under the site's header)
-  useEffect(() => {
-    const was = history.scrollRestoration;
-    history.scrollRestoration = "manual";
-    return () => { history.scrollRestoration = was; };
-  }, []);
+  useTopOnReload();
   const stepBar = useRef<HTMLDivElement>(null);
-  // the dressing room: the panels float over the 3D scene; what they cover of it (px from its top and
-  // right) frames the shot and keeps the part boxes clear. Nothing on a narrow screen: there they stack
-  const play = useRef<HTMLDivElement>(null), playTop = useRef<HTMLDivElement>(null), playSide = useRef<HTMLDivElement>(null);
-  const [cover, setCover] = useState({ top: 0, right: 0, h: 0 });
-  useEffect(() => {
-    const el = play.current, top = playTop.current, side = playSide.current;
-    if (!el || !top || !side) return;
-    const measure = () => {
-      const r = el.getBoundingClientRect();
-      const floats = getComputedStyle(side).position === "absolute";
-      // the scene fills the window below where it starts (the site's header above it)
-      const h = floats ? Math.max(520, Math.round(window.innerHeight - (r.top + window.scrollY) - 14)) : 0;
-      const next = floats
-        ? { top: Math.round(top.getBoundingClientRect().bottom - r.top), right: Math.round(r.right - side.getBoundingClientRect().left), h }
-        : { top: 0, right: 0, h };
-      setCover(c => (c.top === next.top && c.right === next.right && c.h === next.h ? c : next));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    [el, top, side].forEach(x => ro.observe(x));
-    window.addEventListener("resize", measure);
-    return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
-  });
+  // the 3D scene takes the page, the panels float over it
+  const { play, top: playTop, side: playSide, cover, style: playStyle } = useCover();
   const go = (id: StepId) => {
     setStep(id);
     // back up to the bar when the step's top would open out of sight (Next sits at the bottom of a long step)
@@ -1226,7 +1201,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
 
       {now === "design" ? (
         // the dressing room: the bib in 3D takes the page, each part's box round it; the box picked opens beside it
-        <div className="dz-play" ref={play} style={{ "--dz-t": `${cover.top}px`, "--dz-r": `${cover.right}px`, ...(cover.h ? { height: cover.h } : {}) } as React.CSSProperties}>
+        <div className="dz-play" ref={play} style={playStyle}>
           {stage}
           <div className="dz-top" ref={playTop}>
             {backLink}
@@ -1249,7 +1224,7 @@ function BibDesigner({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
         </div>
       ) : in3d ? (
         // a bay of the factory hall: the machines, the team's rail, the loading dock; the step's form floats beside it
-        <div className="dz-play st-play" ref={play} style={{ "--dz-t": `${cover.top}px`, "--dz-r": `${cover.right}px`, ...(cover.h ? { height: cover.h } : {}) } as React.CSSProperties}>
+        <div className="dz-play st-play" ref={play} style={playStyle}>
           <div className="dz-stage">
             <BibStepScene stage={now} printer={printer} onPrinter={pickPrinter} overview={overview} kit={BIB_KIT}
               bibs={railBibs} selected={railSel} onSelect={setRailAt} face={railFace} sizes={stepSizes} fold={stepFold}

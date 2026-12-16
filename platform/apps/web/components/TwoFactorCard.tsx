@@ -10,7 +10,7 @@ interface Status { enabled: boolean; recoveryCodesLeft: number; recommended: boo
 /** two-step sign-in, in the account page's language.
  *  No QR image (that would mean a public image endpoint): we show the secret for
  *  manual entry plus a link the phone can open. */
-export default function TwoFactorCard({ lang = "th" }: { lang?: Lang }) {
+export default function TwoFactorCard({ lang = "th", onChange }: { lang?: Lang; /** told when it is found, or turned, on or off */ onChange?: (on: boolean) => void }) {
   const L = tri(lang);
   const { token, user } = useAuth();
   const hasPassword = user?.hasPassword ?? true;
@@ -31,7 +31,7 @@ export default function TwoFactorCard({ lang = "th" }: { lang?: Lang }) {
 
   const load = useCallback(() => {
     if (!token) return;
-    apiFetch<Status>("/auth/2fa", { token }).then(setSt).catch(() => {});
+    apiFetch<Status>("/auth/2fa", { token }).then(s => { setSt(s); onChange?.(s.enabled); }).catch(() => {});
   }, [token]);
   useEffect(load, [load]);
 
