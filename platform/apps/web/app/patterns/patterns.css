@@ -51,4 +51,6 @@
   .pt-steps { grid-template-columns: minmax(0, 1fr); }
   .pt-card { grid-template-columns: minmax(0, 1fr); }
   .pt-pic { aspect-ratio: 4 / 3; }
+  .pt-sizes button { min-height: 40px; min-width: 46px; }
+  .pt-dl .ax-btn { flex-wrap: wrap; row-gap: 0; padding-top: 8px; padding-bottom: 8px; white-space: normal; }
 }

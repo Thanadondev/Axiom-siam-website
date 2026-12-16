@@ -88,21 +88,22 @@ export default function SlipReview({ token, onChange }: { token: string; onChang
             const typed = Number(v.amount);
             const mismatch = v.amount !== "" && Math.abs(typed - s.amount) > 1;
             return (
-              <div key={s.id} style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 14, display: "grid", gridTemplateColumns: "auto minmax(0,1fr)", gap: 16 }}>
+              <div key={s.id} className="slip">
                 {/* the slip itself — click to enlarge */}
                 {s.slipUrl ? (
                   <img
                     src={FILES + s.slipUrl}
                     alt={`สลิป ${s.order.orderNo}`}
                     onClick={() => setZoom(FILES + s.slipUrl)}
-                    style={{ width: 150, borderRadius: 8, border: "1px solid var(--border)", cursor: "zoom-in", objectFit: "cover" }}
+                    className="pic"
+                    style={{ cursor: "zoom-in" }}
                   />
                 ) : (
-                  <div style={{ width: 150, height: 150, display: "grid", placeItems: "center", background: "var(--surface)", borderRadius: 8 }} className="dim">ไม่มีรูป</div>
+                  <div className="pic none dim">ไม่มีรูป</div>
                 )}
 
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                <div className="body">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignContent: "start", flexWrap: "wrap", gap: 8 }}>
                     <div>
                       <Link href={`/orders/${s.order.id}`} target="_blank"><b>{s.order.orderNo}</b></Link>
                       <div className="dim">{s.order.user.fullName || s.order.user.email}</div>
@@ -119,15 +120,15 @@ export default function SlipReview({ token, onChange }: { token: string; onChang
                     {s.slipTransferredAt && ` · โอนเมื่อ ${dt(s.slipTransferredAt)}`}
                   </div>
 
-                  <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap", alignItems: "center" }}>
+                  <div className="form">
                     <input
-                      className="ainput" style={{ width: 130 }} inputMode="decimal"
+                      className="ainput" inputMode="decimal"
                       placeholder="ยอดบนสลิป *"
                       value={v.amount}
                       onChange={e => set(s.id, { amount: e.target.value.replace(/[^\d.]/g, "") })}
                     />
                     <input
-                      className="ainput" style={{ width: 190 }}
+                      className="ainput"
                       placeholder="เลขอ้างอิง (ถ้ามี)"
                       value={v.ref}
                       onChange={e => set(s.id, { ref: e.target.value })}

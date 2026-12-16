@@ -122,6 +122,7 @@
   .tk-top, .tk-err, .tk-card, .tk-mapbar, .tk-about { margin-left: 16px; margin-right: 16px; }
   .tk-scroll { border-radius: 0; }
   .tk-form { width: 100%; }
+  .tk-stop::before { content: ""; position: absolute; inset: -7px; border-radius: 50%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tk-pin::after { animation: none; }

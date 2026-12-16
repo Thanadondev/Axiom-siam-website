@@ -95,7 +95,7 @@ export default function AdminUserDetail() {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(330px,1fr))", gap: 18 }}>
+      <div className="cols2">
         <div className="acard" style={{ marginTop: 0 }}>
           <h2 className="ah2">ลายที่วางขาย</h2>
           {u.marketTemplates.length === 0 ? <p className="asub">ไม่มี</p> : (

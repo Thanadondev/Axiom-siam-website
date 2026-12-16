@@ -54,10 +54,12 @@ export default function CreditNotePage() {
         .inv .sign{display:flex;gap:40px;margin-top:56px}
         .inv .sign div{flex:1;text-align:center;border-top:1px solid #94a3b8;padding-top:6px;font-size:12px;color:#64748b}
         .noprint{margin:22px auto;max-width:800px;text-align:right}
+        .inv .items{overflow-x:auto}
+        @media screen and (max-width:640px){.inv{padding:24px 16px}.inv .top,.inv .who{flex-direction:column;gap:14px!important}.inv .top>div{text-align:left!important}.inv th,.inv td{padding:8px 6px;font-size:12.5px}.inv .sum{width:100%!important}.inv .sign{gap:16px}}
         @media print{.noprint{display:none}.inv{padding:0}@page{margin:16mm}}
       `}</style>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "3px solid #f26522", paddingBottom: 16 }}>
+      <div className="top" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "3px solid #f26522", paddingBottom: 16 }}>
         <div>
           <h1>AXIOM SIAM</h1>
           {seller ? (
@@ -80,7 +82,7 @@ export default function CreditNotePage() {
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 40, marginTop: 22 }}>
+      <div className="who" style={{ display: "flex", gap: 40, marginTop: 22 }}>
         <div style={{ flex: 1 }}>
           <div className="muted">{isTax ? "ผู้ซื้อ" : "ลูกค้า"}</div>
           {isTax ? (
@@ -99,16 +101,16 @@ export default function CreditNotePage() {
         </div>
       </div>
 
-      <table>
+      <div className="items"><table>
         <thead><tr><th>รายการ</th><th className="r">จำนวนเงิน</th></tr></thead>
         <tbody>
           <tr><td>มูลค่าสินค้าตาม{isTax ? "ใบกำกับภาษี" : "ใบแจ้งหนี้"}เดิม{before > 0 ? " (หลังลดหนี้ครั้งก่อน)" : ""}</td><td className="r">{baht(original)}</td></tr>
           <tr><td>มูลค่าที่ถูกต้อง</td><td className="r">{baht(correct)}</td></tr>
           <tr><td><b>ผลต่าง (ลดหนี้)</b></td><td className="r"><b>{baht(cn.amount)}</b></td></tr>
         </tbody>
-      </table>
+      </table></div>
 
-      <div style={{ marginLeft: "auto", width: 300, marginTop: 18 }}>
+      <div className="sum" style={{ marginLeft: "auto", width: 300, marginTop: 18 }}>
         <div className="tot muted"><span>ผลต่างก่อน VAT</span><span>{baht(diffBefore)}</span></div>
         <div className="tot muted"><span>VAT 7% ของผลต่าง</span><span>{baht(diffVat)}</span></div>
         <div className="tot" style={{ borderTop: "2px solid #f26522", marginTop: 6, paddingTop: 8, fontSize: 17, fontWeight: 800 }}>

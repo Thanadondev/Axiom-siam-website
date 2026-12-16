@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth, type User } from "../../lib/auth-context";
 import { apiFetch } from "../../lib/api";
@@ -111,6 +111,12 @@ export default function AccountPage() {
     try { setListings(await apiFetch<any>("/templates/me/listings", { token })); } catch { /* ignore */ }
   }
   useEffect(() => { if (token) loadMarket(); /* eslint-disable-next-line */ }, [token]);
+  // phones: the tabs are a row that scrolls sideways; bring the open one into it
+  const tabsRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = tabsRef.current, on = row?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (row && on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  }, [tab, user, orders.length, designs.length]);
   async function publishDesign(d: DesignItem) {
     if (!confirm(L(
       "⚠️ ข้อตกลง & ลิขสิทธิ์\n\n" +
@@ -238,7 +244,7 @@ export default function AccountPage() {
       </section>
 
       <div className="ax-acc">
-        <nav className="ax-acc-nav" aria-label={L("หมวดบัญชี", "Account sections", "アカウントメニュー")} role="tablist">
+        <nav ref={tabsRef} className="ax-acc-nav" aria-label={L("หมวดบัญชี", "Account sections", "アカウントメニュー")} role="tablist">
           {TABS.map(t => (
             <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
               {t.label}{t.n ? <span>{t.n}</span> : null}
@@ -261,7 +267,7 @@ export default function AccountPage() {
               <Link href="/order/upload" className="abtn ghost">{L("สั่งผลิตด้วยไฟล์ .zip", "Order with your .zip", ".zipで入稿・注文")}</Link>
             </div>
           )}
-          {orders.length > 0 && <div className="tablewrap">
+          {orders.length > 0 && <div className="tablewrap cards">
             <table className="atable" style={{ minWidth: 480 }}>
               <thead><tr><th>{L("เลขออเดอร์", "Order", "注文番号")}</th><th>{L("สเปก", "Item", "内容")}</th><th>{L("ยอดรวม", "Total", "合計")}</th><th>{L("สถานะ", "Status", "状況")}</th><th></th></tr></thead>
               <tbody>
@@ -428,7 +434,7 @@ export default function AccountPage() {
             <div key={a.id} className="addr">
               <div style={{ fontWeight: 700, fontSize: 14 }}>
                 {a.recipient}{a.label ? <span className="asub" style={{ fontWeight: 400 }}> · {a.label}</span> : null}
-                {a.isDefault && <span className="chip on" style={{ marginLeft: 8 }}>{L("ค่าเริ่มต้น", "Default", "既定")}</span>}
+                {a.isDefault && <span className="tag blue default">{L("ค่าเริ่มต้น", "Default", "既定")}</span>}
               </div>
               <div className="asub" style={{ marginTop: 4 }}>
                 {a.phone}<br />

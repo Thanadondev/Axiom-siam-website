@@ -51,7 +51,7 @@ export default function WorksPage() {
   return (
     <AppShell wide station="sewing" lang={lang} onLang={setLang}>
       <div className="acard">
-        <p className="asub" style={{ marginTop: 0 }}>{L("เลือกงานทางซ้าย ลากที่เอี๊ยมเพื่อหมุนดู และสลับด้าน A / B ได้ ชอบงานไหน กด “เริ่มออกแบบจากงานนี้” ได้เลย", "Pick a job on the left, drag the bib to turn it, and switch between sides A and B. Like one? Start your own from it.", "左から作品を選び、ビブをドラッグして回転、A面 / B面を切り替えられます。気に入った作品から自分のデザインを始められます。")}</p>
+        <p className="asub" style={{ marginTop: 0 }}>{L("เลือกงานจากรายการ ลากที่เอี๊ยมเพื่อหมุนดู และสลับด้าน A / B ได้ ชอบงานไหน กด “เริ่มออกแบบจากงานนี้” ได้เลย", "Pick a job from the list, drag the bib to turn it, and switch between sides A and B. Like one? Start your own from it.", "一覧から作品を選び、ビブをドラッグして回転、A面 / B面を切り替えられます。気に入った作品から自分のデザインを始められます。")}</p>
         <div className="sc-wrap">
           <div className="sc-list" role="listbox" aria-label={L("งาน", "Jobs", "作品")}>
             {jobs.map((j, i) => (

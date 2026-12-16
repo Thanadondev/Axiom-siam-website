@@ -64,8 +64,8 @@
   .body{flex:1;display:flex;min-height:0}
 
   /* left tool rail */
-  .rail{width:50px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;flex-shrink:0}
-  .tool{width:36px;height:36px;border:0;background:transparent;border-radius:8px;color:var(--txt);font-size:16px;display:flex;align-items:center;justify-content:center;position:relative}
+  .rail{overflow-y:auto;scrollbar-width:none;width:50px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;flex-shrink:0}
+  .tool{flex:none;width:36px;height:36px;border:0;background:transparent;border-radius:8px;color:var(--txt);font-size:16px;display:flex;align-items:center;justify-content:center;position:relative}
   .tool:hover{background:var(--tool)}
   .tool.on{background:var(--accent);color:var(--oninv)}
   .tool small{position:absolute;right:2px;bottom:0;font-size:8px;color:var(--muted)}
@@ -170,6 +170,50 @@
   .irow span{color:var(--muted)}
   .irow b{color:var(--txt);font-weight:600;white-space:nowrap}
 
+  /* the page's floating account button sits over the panel's last corner: let its end scroll clear */
+  .right{padding-bottom:64px}
+  .dock{display:none}
+
+  /* ---------- phones ----------
+     The canvas gets the screen: the tools go in a strip under it, the panel opens from below,
+     and the top bar is one row that scrolls sideways. */
+  @media (max-height:500px){
+    .topbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+    .hint{display:none}
+    .rail{padding-bottom:52px}
+  }
+  @media (max-width:760px){
+    .topbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:8px;padding:6px 10px}
+    .topbar::-webkit-scrollbar,.rail::-webkit-scrollbar{display:none}
+    .topbar .brand,.topbar .sep,.topbar .spacer{display:none}
+    #btnUndo,#btnRedo{order:-1}
+    .tb,.tbsel,.zoomctl,.zoomctl button{min-height:40px}
+    .tb.icon,.zoomctl button{min-width:40px;justify-content:center}
+    .body{flex-direction:column}
+    .stage{flex:1 1 0;min-height:0}
+    .ruler{display:none}
+    .hint{display:none}
+    .hint.bad{display:block;max-width:94%}
+    .rail{order:1;width:auto;height:52px;flex-direction:row;gap:4px;padding:0 8px;overflow-x:auto;overflow-y:hidden;border-right:0;border-top:1px solid var(--line)}
+    .tool{width:42px;height:42px;font-size:18px}
+    .tool small{display:none}
+    .railsep{flex:none;width:1px;height:26px;margin:0 2px}
+    .dock{order:2;display:flex;gap:8px;flex:none;padding:6px 10px calc(8px + env(safe-area-inset-bottom));background:var(--panel)}
+    .dock button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line2);background:var(--tool);font-size:13.5px;font-weight:700}
+    .dock button[aria-expanded="true"]{border-color:var(--accent);color:var(--accent2)}
+    .dock .go{background:var(--accent);border-color:var(--accent);color:var(--oninv)}
+    .right{order:3;width:auto;height:44vh;border-left:0;border-top:1px solid var(--line);padding-bottom:16px;display:none}
+    html.panelopen .right{display:flex}
+    /* colours and text first; the paper's facts, the cut line and the team order (its button is above) after */
+    .right .panel:nth-child(-n+3){order:1}
+    .right .mini{min-height:38px}
+    .layer{min-height:40px}
+    .layer .lbtn{min-width:30px;min-height:32px}
+    .mcard{padding:18px 16px}
+    /* iPhones zoom in on a field under 16px */
+    input[type=number],input[type=text],textarea,select{font-size:16px!important}
+  }
+
   /* ---------- preview mode (?preview=1) ----------
      The marketplace embeds this page to show a live, colour-swappable garment.
      Everything a buyer can't use is hidden; the stage keeps the editor's exact
@@ -177,6 +221,7 @@
   html.previewmode .topbar,
   html.previewmode .rail,
   html.previewmode .right,
+  html.previewmode .dock,
   html.previewmode .hint,
   html.previewmode .modal{display:none !important}
   html.previewmode .stage{background:transparent}
@@ -263,6 +308,11 @@
       <div class="hint" id="hint"></div>
     </div>
 
+    <!-- phones only: the panel opens from below; the team order, one tap away -->
+    <div class="dock">
+      <button type="button" id="dockPanel" aria-expanded="false" aria-controls="right">⚙ สี · ข้อความ · เลเยอร์</button>
+      <button type="button" id="dockOrder" class="go">🧾 สร้างออเดอร์ทีม</button>
+    </div>
     <div class="right" id="right"></div>
   </div>
 </div>

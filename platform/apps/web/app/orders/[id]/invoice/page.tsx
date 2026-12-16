@@ -48,10 +48,12 @@ export default function InvoicePage() {
         .inv .muted{color:#64748b;font-size:12px}
         .inv .tot{display:flex;justify-content:space-between;padding:4px 0}
         .noprint{margin:22px auto;max-width:800px;text-align:right}
+        .inv .items{overflow-x:auto}
+        @media screen and (max-width:640px){.inv{padding:24px 16px}.inv .top,.inv .who{flex-direction:column;gap:14px!important}.inv .top>div{text-align:left!important}.inv th,.inv td{padding:8px 6px;font-size:12.5px;white-space:nowrap}.inv th:first-child,.inv td:first-child{white-space:normal;padding-left:8px}.inv .sum{width:100%!important}}
         @media print{.noprint{display:none}.inv{padding:0}@page{margin:16mm}}
       `}</style>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "3px solid #f26522", paddingBottom: 16 }}>
+      <div className="top" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "3px solid #f26522", paddingBottom: 16 }}>
         <div>
           <h1>AXIOM SIAM</h1>
           {seller ? (
@@ -74,7 +76,7 @@ export default function InvoicePage() {
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 40, marginTop: 22 }}>
+      <div className="who" style={{ display: "flex", gap: 40, marginTop: 22 }}>
         {isTax ? (
           <div style={{ flex: 1 }}>
             <div className="muted">ผู้ซื้อ</div>
@@ -94,7 +96,7 @@ export default function InvoicePage() {
         </div>
       </div>
 
-      <table>
+      <div className="items"><table>
         <thead><tr><th>รายการ</th><th>ไซส์</th><th className="r">จำนวน</th><th className="r">ราคา/ตัว</th><th className="r">รวม</th></tr></thead>
         <tbody>
           {o.items.map((it: any) => (
@@ -105,9 +107,9 @@ export default function InvoicePage() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
 
-      <div style={{ marginLeft: "auto", width: 300, marginTop: 18 }}>
+      <div className="sum" style={{ marginLeft: "auto", width: 300, marginTop: 18 }}>
         <div className="tot"><span className="muted">ราคาสินค้า</span><span>{baht(o.subtotal)}</span></div>
         {o.discount > 0 && <div className="tot"><span className="muted">ส่วนลด</span><span>-{baht(o.discount)}</span></div>}
         <div className="tot"><span className="muted">ค่าจัดส่ง</span><span>{o.shippingFee === 0 ? "ฟรี" : baht(o.shippingFee)}</span></div>

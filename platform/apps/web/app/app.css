@@ -127,6 +127,7 @@
 .avatar{width:72px;height:72px;border-radius:50%;background:var(--brand);color:var(--on-brand);display:flex;align-items:center;justify-content:center;font-family:"Sora",sans-serif;font-weight:800;font-size:30px;flex:none}
 .dlink{color:var(--brand);font-weight:700;text-decoration:none}
 .dlink:hover{text-decoration:underline}
+button.dlink{padding:0;border:0;background:none;font:inherit;font-weight:700;cursor:pointer}
 
 /* ---------- header user menu ---------- */
 .usermenu{position:relative}
@@ -167,6 +168,21 @@ a.noteitem:hover{background:var(--soft)}
 .floatmenu .usermenu-pop{background:#141619}
 .floatlogin{display:inline-flex;align-items:center;gap:7px;background:#f26522;color:#0d0e10;text-decoration:none;font-size:12.5px;font-weight:700;padding:9px 16px;border-radius:30px;border:1px solid rgba(242,101,34,.3);box-shadow:0 6px 22px rgba(15,23,42,.14);backdrop-filter:blur(6px)}
 .floatlogin:hover{background:#ff7a3a}
+
+/* /design: the editor full screen, the way back and the account floating over its corners */
+.dsg{position:fixed;inset:0;display:flex;flex-direction:column;background:#0d0e10}
+.dsg iframe{border:0;width:100%;flex:1;min-height:0;display:block}
+.dsg-bar{display:contents}
+.dsg-back{position:fixed;left:16px;bottom:16px;z-index:50;display:inline-flex;align-items:center;gap:7px;background:rgba(20,22,25,.92);color:#f2f0eb;text-decoration:none;font-family:"Noto Sans Thai","Sora",sans-serif;font-size:12.5px;font-weight:700;padding:9px 16px 9px 12px;border-radius:30px;border:1px solid #3a3d42;box-shadow:0 6px 22px rgba(0,0,0,.4);backdrop-filter:blur(6px)}
+/* phones: there are no free corners, so both go in a bar above the editor */
+@media (max-width:760px){
+  .dsg-bar{position:relative;z-index:50;display:flex;justify-content:space-between;align-items:center;flex:none;height:48px;padding:0 10px;background:#141619;border-bottom:1px solid #2a2d31}
+  .dsg-back{position:static;min-height:40px;padding:0 6px;border:0;background:none;box-shadow:none;backdrop-filter:none;font-size:14px}
+  .dsg .floatmenu{position:static}
+  .dsg .floatmenu .userbtn{min-height:40px;padding:4px 10px 4px 4px;box-shadow:none}
+  .dsg .floatmenu .usermenu-pop.up{top:calc(100% + 8px);bottom:auto}
+  .dsg .floatlogin{min-height:36px;padding:0 14px;box-shadow:none}
+}
 
 /* ======================================================================
    Brand theme for the account-side pages (AppShell renders .app.ax):
@@ -250,7 +266,7 @@ a.noteitem:hover{background:var(--soft)}
 
 /* ---------- /order/upload: ordering bibs with the customer's own zip ---------- */
 .ou-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-.ou-summary { position: sticky; top: 88px; }
+.ou-summary { position: sticky; top: calc(var(--ax-head-h, 68px) + 20px); }
 .ou-products { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
 .ou-product { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px 12px 38px; position: relative; border: 1.5px solid var(--border); border-radius: 12px; cursor: pointer; }
 .ou-product input { position: absolute; left: 14px; top: 15px; }
@@ -546,3 +562,68 @@ a.noteitem:hover{background:var(--soft)}
 .cc-tile { width: 100%; max-width: 140px; aspect-ratio: 1; height: auto; border-radius: 8px; border: 1px solid rgba(0,0,0,.15); object-fit: cover; display: block; }
 .cc-fig figcaption { display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
 .cc-fig figcaption b { font-family: var(--font-sans, system-ui), sans-serif; font-weight: 600; }
+
+/* ---------- small screens, every page ---------- */
+/* two columns of cards that become one, without pushing the page wider than the screen */
+.cols2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 18px; }
+.cols2 > * { min-width: 0; }
+.cols2 > .acard { margin-top: 0; }
+/* a wide table scrolls sideways in its frame; a shadow on the side that has more */
+.tablewrap {
+  background:
+    linear-gradient(90deg, var(--surface) 30%, transparent) 0 0 / 36px 100% no-repeat local,
+    linear-gradient(270deg, var(--surface) 30%, transparent) 100% 0 / 36px 100% no-repeat local,
+    linear-gradient(90deg, rgba(255, 255, 255, .13), transparent) 0 0 / 14px 100% no-repeat scroll,
+    linear-gradient(270deg, rgba(255, 255, 255, .13), transparent) 100% 0 / 14px 100% no-repeat scroll;
+}
+/* a name with its tag beside it */
+.tag.default { margin-left: 6px; vertical-align: 1px; }
+
+/* the order's total, and how far it has come */
+.od-total { text-align: right; }
+.od-flow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px 4px; margin-top: 20px; }
+.od-flow i { display: block; height: 5px; border-radius: 4px; background: var(--border); }
+.od-flow [data-done] i { background: var(--brand); }
+.od-flow .dim { margin-top: 6px; overflow-wrap: anywhere; }
+.od-flow [data-now] .dim { font-weight: 700; color: var(--brand); }
+
+/* a transfer slip to check, beside the amount to type in */
+.slip { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
+.slip .pic { display: block; width: 100%; border-radius: 8px; border: 1px solid var(--border); object-fit: cover; }
+.slip .none { display: grid; place-items: center; aspect-ratio: 1; background: var(--surface); }
+.slip .form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.slip .form .ainput { width: 170px; margin: 0; }
+
+@media (max-width: 760px) {
+  .app.ax .acard { padding: 22px 18px; }
+  .app.ax .linkbtn { min-height: 40px; padding: 0 2px; }
+  .app.ax .minibtn, .app.ax .chip { min-height: 36px; display: inline-flex; align-items: center; justify-content: center; }
+  .app.ax .ou-chips .chip { min-height: 0; }
+  .app.ax .back, .app.ax .dlink { padding: 8px 0; }
+  .app.ax .back { display: inline-flex !important; align-items: center; min-height: 40px; }
+  .od-total { text-align: left; width: 100%; }
+  .od-flow { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  /* a list of orders as cards: the number, the total and the status are all in sight */
+  .tablewrap.cards { border: 0; background: none; border-radius: 0; overflow: visible; }
+  .tablewrap.cards .atable { min-width: 0 !important; display: block; }
+  .tablewrap.cards thead { display: none; }
+  .tablewrap.cards tbody { display: grid; gap: 10px; }
+  .tablewrap.cards tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: #111214; }
+  .tablewrap.cards td { display: block; padding: 0; border: 0; }
+  .tablewrap.cards td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .tablewrap.cards td:nth-child(3) { grid-column: 2; grid-row: 1; align-self: start; font-size: 15px; }
+  .slip { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .slip .form { grid-column: 1 / -1; margin: 0; }
+  .slip .body { display: contents; }
+  .slip .form .ainput { flex: 1 1 130px; width: auto; min-width: 0; }
+  .slip .form .abtn { flex: 1 1 130px; }
+  /* the printers two by two: four tall cards are two screens of scrolling */
+  .ou-products:has(.pr-card) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ou-product.pr-card { padding: 34px 10px 12px; }
+  .ou-product.pr-card input { left: 10px; top: 10px; }
+  .pr-chart { min-height: 36px; }
+}
+/* round markers on the pictures: small to look at, a finger's size to tap */
+.dz-callouts[data-dots] .dz-tag::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }

@@ -190,25 +190,18 @@ function DesignerBridge() {
   }, [user, token, designId, templateId, router, vBody, vTrim, vSize, vTrimLevel]);
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "#0d0e10" }}>
-      <iframe
-        ref={iframeRef}
-        src="/designer/index.html"
-        title="Axiom Siam Designer"
-        style={{ border: 0, width: "100%", height: "100%", display: "block" }}
-      />
-      <Link
-        href="/"
-        title="กลับหน้าหลัก"
-        style={{ position: "fixed", left: 16, bottom: 16, zIndex: 50, display: "inline-flex", alignItems: "center", gap: 7, background: "rgba(20,22,25,.92)", color: "#f2f0eb", textDecoration: "none", fontSize: 12.5, fontWeight: 700, padding: "9px 16px 9px 12px", borderRadius: 30, border: "1px solid #3a3d42", boxShadow: "0 6px 22px rgba(0,0,0,.4)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)" }}
-      >
-        <span style={{ fontSize: 15, lineHeight: 1, marginTop: -1 }}>←</span> Axiom Siam
-      </Link>
-
-      {/* account + logout, opens upward so it stays on screen */}
-      <div className="floatmenu">
-        <UserMenu loginClass="floatlogin" dropUp />
+    <div className="dsg">
+      {/* floating over the editor's corners; on phones a bar above it (app.css) */}
+      <div className="dsg-bar">
+        <Link href="/" title="กลับหน้าหลัก" className="dsg-back">
+          <span style={{ fontSize: 15, lineHeight: 1, marginTop: -1 }}>←</span> Axiom Siam
+        </Link>
+        {/* account + logout: opens upward, or downward from the bar */}
+        <div className="floatmenu">
+          <UserMenu loginClass="floatlogin" dropUp />
+        </div>
       </div>
+      <iframe ref={iframeRef} src="/designer/index.html" title="Axiom Siam Designer" />
     </div>
   );
 }

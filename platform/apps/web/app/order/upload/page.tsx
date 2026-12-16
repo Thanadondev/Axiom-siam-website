@@ -232,7 +232,7 @@ function UploadOrder({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
   const pct = file ? Math.min(100, Math.round((sent / file.size) * 100)) : 0;
   return shell(
     <>
-      <Link href="/account" className="asub" style={{ display: "inline-block", marginBottom: 12 }}>{L("← กลับไปบัญชีของฉัน", "← Back to my account", "← マイアカウントへ戻る")}</Link>
+      <Link href="/account" className="asub back" style={{ display: "inline-block", marginBottom: 12 }}>{L("← กลับไปบัญชีของฉัน", "← Back to my account", "← マイアカウントへ戻る")}</Link>
 
       <div className="ou-grid">
         <div>
@@ -398,7 +398,7 @@ function UploadOrder({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void
                   <label key={a.id} className="addr" style={{ display: "flex", gap: 10, cursor: "pointer", borderColor: addrId === a.id ? "var(--brand)" : undefined }}>
                     <input type="radio" name="addr" checked={addrId === a.id} onChange={() => setAddrId(a.id)} style={{ marginTop: 3 }} />
                     <div style={{ fontSize: 13.5, lineHeight: 1.6 }}>
-                      <b>{a.recipient}</b> · {a.phone}{a.isDefault && <span className="tag blue"> {L("ค่าเริ่มต้น", "Default", "既定")}</span>}
+                      <b>{a.recipient}</b> · {a.phone}{a.isDefault && <span className="tag blue default">{L("ค่าเริ่มต้น", "Default", "既定")}</span>}
                       <div className="dim">{a.line1} {a.line2} {a.district} {a.province} {a.postalCode}</div>
                     </div>
                   </label>

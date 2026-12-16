@@ -2,9 +2,9 @@ import Link from "next/link";
 import SoonTag from "./SoonTag";
 import { tri, type Lang } from "../lib/i18n";
 import { SITE_NAV } from "../lib/stations";
+import { CONTACT_LINE, CONTACT_LINE_URL } from "../lib/line";
 
 const CONTACT_EMAIL = "techkairos241@gmail.com";
-const CONTACT_LINE = "@axiomsiam";
 
 /**
  * The footer of every page but the home page (in the page's language, Thai by default): the same
@@ -33,7 +33,7 @@ export default function StoreFooter({ lang = "th" }: { lang?: Lang }) {
         <div id="contact">
           <h4>{L("ติดต่อ", "Contact", "お問い合わせ")}</h4>
           <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-          <span style={{ display: "block", marginBottom: 6 }}>LINE: {CONTACT_LINE}</span>
+          <a href={CONTACT_LINE_URL} target="_blank" rel="noopener noreferrer">LINE: {CONTACT_LINE}</a>
           <Link href="/terms">{L("ข้อตกลง & เงื่อนไข", "Terms & conditions", "利用規約")}</Link>
         </div>
       </div>
