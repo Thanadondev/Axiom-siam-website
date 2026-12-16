@@ -2,12 +2,11 @@
 
 import { useEffect, useRef } from "react";
 import { loadThreeWithGltf, hasWebGL } from "../lib/three-cdn";
-import { loadJersey, type Jersey, type JerseyLook } from "../lib/jersey3d";
 import { loadFactoryKit } from "../lib/factory-kit";
-import { createHall, clamp, WALL } from "../lib/hall";
-import { createPiles, createDock, type CartonLabel } from "../lib/hall-bays";
+import { createHall, WALL } from "../lib/hall";
+import { createPiles, createDock, createRail, addPrinter, type CartonLabel, type RailBib } from "../lib/hall-bays";
 import HallTags, { type SceneTag } from "./HallTags";
-import { PRINTERS, printerModel, type PrinterId } from "../lib/printers";
+import { PRINTERS, type PrinterId } from "../lib/printers";
 import type { Kit } from "../lib/kits";
 
 /**
@@ -22,7 +21,6 @@ import type { Kit } from "../lib/kits";
  */
 export type StepStage = "printer" | "roster" | "delivery";
 
-export interface RailBib { key: string; look: JerseyLook }
 
 interface Props {
   stage: StepStage;
@@ -54,7 +52,6 @@ const PLACE: Record<PrinterId, { x: number; z: number; turn: number }> = {
   fox2h: { x: 2.35, z: -4.1, turn: -0.5 },
   fox4h: { x: 3.5, z: 0.5, turn: -0.72 },
 };
-const BIB = 0.26, RAIL_Y = 1.86;
 
 export default function BibStepScene(props: Props) {
   const mount = useRef<HTMLDivElement>(null);
@@ -79,7 +76,7 @@ export default function BibStepScene(props: Props) {
         inset: () => latest.current.inset, tags: () => latest.current.tags, onLost: () => latest.current.onFail(),
       });
       cleanup = () => hall.dispose();
-      const { scene, still, phone, env, anchors, keep, V, std, basic, add, paint, adopt, prop, stripe, lamp, tapBox, back } = hall;
+      const { scene, still, phone, anchors, keep, V, basic, add, paint, prop, stripe, lamp, tapBox, back } = hall;
 
       // ---------- bay 1: the printers ----------
       const feeds: { id: PrinterId; map: any }[] = [];
@@ -105,37 +102,18 @@ export default function BibStepScene(props: Props) {
           scene.add(g);
           anchors.set(`printer:${p.id}`, { x: BAY.printer + at.x, y: 1.95, z: at.z });
           tapBox(3, 1.8, 1.3, g, 0.9, { printer: p.id });
-          const res = await fetch(printerModel(p.id));
-          if (!res.ok) return;
-          const buf = await res.arrayBuffer();
-          const gltf: any = await new Promise((ok, no) => new THREE.GLTFLoader().parse(buf, "/models/printers/", ok, no));
-          if (dead) return;
-          adopt(gltf.scene);
-          // the print coming off the machine: its picture runs down the front
-          gltf.scene.traverse((o: any) => {
-            if (!o.isMesh || !/_print_front/.test(o.name) || !o.material?.map) return;
-            o.material.map.wrapS = o.material.map.wrapT = THREE.RepeatWrapping;
-            o.material.map.needsUpdate = true;
-            feeds.push({ id: p.id, map: o.material.map });
-          });
-          g.add(gltf.scene);
+          for (const map of await addPrinter(THREE, hall, p.id, g, () => dead)) feeds.push({ id: p.id, map });
         }));
       })());
 
       const piles = createPiles(THREE, hall, BAY.roster), dock = createDock(THREE, hall, BAY.delivery);
 
       // ---------- bay 2: the team's rail ----------
-      type Hung = { j: Jersey; holder: any; row: number; key: string };
-      const hung: Hung[] = [];
-      let railUp: Promise<void> | null = null, hanging = false;
+      const rail = createRail(THREE, hall, BAY.roster, { span: () => (phone() ? 2 : 4) });
+      let railUp: Promise<void> | null = null;
       const buildRail = () => (railUp ??= (async () => {
         const X = BAY.roster;
-        const chrome = std({ color: 0x9aa0a7, metalness: 0.9, roughness: 0.26, envMap: env });
-        add(new THREE.CylinderGeometry(0.014, 0.014, 5.2, 18), chrome, X, RAIL_Y, 0).rotation.z = Math.PI / 2;
-        for (const s of [-1, 1]) {
-          add(new THREE.CylinderGeometry(0.016, 0.016, RAIL_Y, 14), chrome, X + s * 2.6, RAIL_Y / 2, 0);
-          add(new THREE.CylinderGeometry(0.016, 0.016, 0.9, 12), chrome, X + s * 2.6, 0.03, 0).rotation.x = Math.PI / 2;
-        }
+        rail.build();
         piles.build();
         lamp(X - 2.4, -1.5); lamp(X, -1.5); lamp(X + 2.4, -1.5);
         const kit = await loadFactoryKit(THREE);
@@ -144,47 +122,7 @@ export default function BibStepScene(props: Props) {
         for (const x of [-3.6, 3.6]) scene.add(prop(kit, "roll_rack", X + x, WALL + 1.2));
         for (const x of [-1.1, 1.1]) scene.add(prop(kit, "sewing_station", X + x, WALL + 1.6));
       })());
-      /** how many hang either side of the one in front */
-      const span = () => (phone() ? 2 : 4);
-      const syncRail = async () => {
-        if (hanging) return; // the one under way reads the latest as it goes
-        hanging = true;
-        try {
-          for (;;) {
-            const p = latest.current;
-            const n = p.bibs.length, sel = clamp(p.selected, 0, Math.max(0, n - 1));
-            const rows = p.bibs.map((_, i) => i).filter(i => Math.abs(i - sel) <= span());
-            const free = hung.filter(h => !rows.includes(h.row));
-            const missing = rows.filter(i => !hung.some(h => h.row === i)).sort((a, b) => Math.abs(a - sel) - Math.abs(b - sel));
-            if (!missing.length) { free.forEach(h => { h.row = -1; h.holder.visible = false; }); break; }
-            const row = missing[0];
-            let h = free[0];
-            if (!h) {
-              const j = await loadJersey(THREE, p.kit, { hanger: true, textureSize: phone() ? 512 : 1024 });
-              if (dead) { j.dispose(); return; }
-              const holder = new THREE.Group();
-              j.group.scale.setScalar(BIB);
-              j.group.position.set(0, RAIL_Y - (j.hookTop ?? j.top + 0.62) * BIB, -(j.hookZ ?? 0) * BIB);
-              j.group.traverse((o: any) => { if (o.isMesh) o.castShadow = true; });
-              holder.add(j.group);
-              scene.add(holder);
-              h = { j, holder, row: -1, key: "" };
-              tapBox(0.56, 0.95, 0.2, holder, RAIL_Y - 0.5, { bib: h });
-              hung.push(h);
-            }
-            // comes in along the rail from its end
-            const side = Math.sign(row - sel) || 1;
-            h.row = row; h.key = "";
-            h.holder.visible = true;
-            h.holder.position.set(BAY.roster + side * 2.4, 0, 0);
-            h.holder.rotation.y = -side * 0.82;
-          }
-          for (const h of hung) {
-            const b = h.row >= 0 ? latest.current.bibs[h.row] : null;
-            if (b && h.key !== b.key) { h.key = b.key; h.j.setLook(b.look); }
-          }
-        } finally { hanging = false; }
-      };
+
       // ---------- the camera: where each step is seen from ----------
       const shot = () => {
         const p = latest.current;
@@ -208,7 +146,7 @@ export default function BibStepScene(props: Props) {
         piles.set(p.sizes.filter(s => s.count > 0));
         dock.set(p.label);
         build(p.stage).catch(() => { /* the hall is whole without a model */ });
-        if (p.stage === "roster") void syncRail();
+        if (p.stage === "roster") void rail.set(p.kit, p.bibs, p.selected).catch(() => {});
         ring.visible = !!p.printer;
         if (p.printer) ring.position.set(BAY.printer + PLACE[p.printer].x, 0.012, PLACE[p.printer].z);
         hall.look();
@@ -218,18 +156,7 @@ export default function BibStepScene(props: Props) {
         const p = latest.current;
         if (!still) for (const f of feeds) if (f.id === p.printer) f.map.offset.y = (f.map.offset.y + dt * 0.045) % 1;
         ringMat.opacity = still ? 0.95 : 0.7 + Math.sin(now / 420) * 0.25;
-        // the rail: the one in front faces you, the rest stand half turned either side
-        const sel = clamp(p.selected, 0, Math.max(0, p.bibs.length - 1)), about = p.face === "back" ? Math.PI : 0;
-        for (const h of hung) {
-          if (h.row < 0) continue;
-          const d = h.row - sel, s = Math.sign(d), n = Math.abs(d);
-          const x = BAY.roster + (n ? s * (0.6 + (n - 1) * 0.36) : 0), z = n ? 0 : 0.24;
-          const turn = about + (n ? -s * 0.82 : still ? 0 : Math.sin(now / 1500) * 0.16);
-          h.holder.position.x += (x - h.holder.position.x) * ease;
-          h.holder.position.z += (z - h.holder.position.z) * ease;
-          h.holder.rotation.y += (turn - h.holder.rotation.y) * ease;
-        }
-        if (p.bibs.length) anchors.set("bib", { x: BAY.roster, y: RAIL_Y + 0.06, z: 0.24 });
+        rail.tick(now, ease, p.face === "back" ? Math.PI : 0, "bib");
         piles.tick(now);
         dock.tick(now);
       };
@@ -238,8 +165,8 @@ export default function BibStepScene(props: Props) {
       hall.start({
         key: () => { const p = latest.current; return p.stage === "printer" ? `printer|${p.overview ? "" : p.printer ?? ""}` : p.stage; },
         shot,
-        hit: u => (u.printer ? latest.current.stage === "printer" : latest.current.stage === "roster" && u.bib.row >= 0),
-        tap: u => { if (u.printer) latest.current.onPrinter(u.printer); else latest.current.onSelect(u.bib.row); },
+        hit: u => (u.printer ? latest.current.stage === "printer" : latest.current.stage === "roster" && u.hung.row >= 0),
+        tap: u => { if (u.printer) latest.current.onPrinter(u.printer); else latest.current.onSelect(u.hung.row); },
         tick,
       });
       sync();
@@ -250,7 +177,7 @@ export default function BibStepScene(props: Props) {
       cleanup = () => {
         clearTimeout(later);
         api.current = null;
-        hung.forEach(h => h.j.dispose());
+        rail.clear();
         hall.dispose();
       };
       if (dead) cleanup();

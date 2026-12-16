@@ -1,8 +1,11 @@
 /**
- * Bays that more than one hall scene has (lib/hall): the table of folded bibs in a pile per size, and
- * the loading dock with the order in labelled cartons. /order/bib (BibStepScene) and /order/upload
- * (UploadScene) both order bibs, so both end at these.
+ * Things more than one hall scene has (lib/hall): a rail of bibs (/order/bib's team, /works' jobs), a
+ * printer with its print running, the table of folded bibs in a pile per size, and the loading dock
+ * with the order in labelled cartons (/order/bib and /order/upload).
  */
+import { loadJersey, type Jersey, type JerseyLook } from "./jersey3d";
+import { printerModel, type PrinterId } from "./printers";
+import type { Kit } from "./kits";
 import { loadFactoryKit, loadProcessKit } from "./factory-kit";
 import { drawParcel, clamp, wobble, type Hall } from "./hall";
 
@@ -153,4 +156,121 @@ export function createDock(THREE: any, hall: Hall, x: number) {
       }
     },
   };
+}
+
+/** the bib's model is 0.26 m a unit */
+export const BIB = 0.26, RAIL_Y = 1.86;
+
+export interface RailBib { key: string; look: JerseyLook }
+
+/**
+ * A rail of bibs at `x`: the one picked hangs out in front and faces you, the rest stand half turned
+ * either side of it. Only those near it are on the rail (`span` either side), the same few bibs
+ * painted again as it moves along. What a tap finds is `{ rail: x, hung }`, its row `hung.row`.
+ */
+export function createRail(THREE: any, hall: Hall, x: number, o: { span: () => number; textureSize?: number }) {
+  const { scene, still, phone, env, anchors, std, add, tapBox } = hall;
+  type Hung = { j: Jersey; holder: any; hit: any; row: number; key: string };
+  const hung: Hung[] = [];
+  let list: RailBib[] = [], sel = 0, kit: Kit | null = null, hanging = false, built = false, gen = 0;
+  /** hangs what is missing; the one under way reads the latest list as it goes */
+  const sync = async () => {
+    if (hanging || !kit) return;
+    hanging = true;
+    const mine = gen;
+    try {
+      for (;;) {
+        const rows = list.map((_, i) => i).filter(i => Math.abs(i - sel) <= o.span());
+        const free = hung.filter(h => !rows.includes(h.row));
+        const missing = rows.filter(i => !hung.some(h => h.row === i)).sort((a, b) => Math.abs(a - sel) - Math.abs(b - sel));
+        if (!missing.length) { free.forEach(h => { h.row = -1; h.holder.visible = false; }); break; }
+        const row = missing[0];
+        let h = free[0];
+        if (!h) {
+          const j = await loadJersey(THREE, kit, { hanger: true, textureSize: o.textureSize ?? (phone() ? 512 : 1024) });
+          if (mine !== gen) { j.dispose(); return; }
+          const holder = new THREE.Group();
+          j.group.scale.setScalar(BIB);
+          j.group.position.set(0, RAIL_Y - (j.hookTop ?? j.top + 0.62) * BIB, -(j.hookZ ?? 0) * BIB);
+          j.group.traverse((m: any) => { if (m.isMesh) m.castShadow = true; });
+          holder.add(j.group);
+          scene.add(holder);
+          h = { j, holder, hit: null, row: -1, key: "" };
+          h.hit = tapBox(0.56, 0.95, 0.2, holder, RAIL_Y - 0.5, { rail: x, hung: h });
+          hung.push(h);
+        }
+        // comes in along the rail from its end
+        const side = Math.sign(row - sel) || 1;
+        h.row = row; h.key = "";
+        h.holder.visible = true;
+        h.holder.position.set(x + side * 2.4, 0, 0);
+        h.holder.rotation.y = -side * 0.82;
+      }
+      for (const h of hung) {
+        const b = h.row >= 0 ? list[h.row] : null;
+        if (b && h.key !== b.key) { h.key = b.key; h.j.setLook(b.look); }
+      }
+    } finally {
+      hanging = false;
+      if (mine !== gen && list.length) void sync().catch(() => {});
+    }
+  };
+  return {
+    /** the rail itself */
+    build() {
+      if (built) return;
+      built = true;
+      const chrome = std({ color: 0x9aa0a7, metalness: 0.9, roughness: 0.26, envMap: env });
+      add(new THREE.CylinderGeometry(0.014, 0.014, 5.2, 18), chrome, x, RAIL_Y, 0).rotation.z = Math.PI / 2;
+      for (const s of [-1, 1]) {
+        add(new THREE.CylinderGeometry(0.016, 0.016, RAIL_Y, 14), chrome, x + s * 2.6, RAIL_Y / 2, 0);
+        add(new THREE.CylinderGeometry(0.016, 0.016, 0.9, 12), chrome, x + s * 2.6, 0.03, 0).rotation.x = Math.PI / 2;
+      }
+    },
+    set(k: Kit, bibs: RailBib[], selected: number) {
+      kit = k; list = bibs;
+      sel = clamp(selected, 0, Math.max(0, bibs.length - 1));
+      return sync();
+    },
+    /** `facing`: the turn (radians) the one in front rests at, and `spin` more for it alone; tags hold to `anchor` */
+    tick(now: number, ease: number, facing: number, anchor: string, spin = 0) {
+      for (const h of hung) {
+        if (h.row < 0) continue;
+        const d = h.row - sel, s = Math.sign(d), n = Math.abs(d);
+        const at = x + (n ? s * (0.6 + (n - 1) * 0.36) : 0), z = n ? 0 : 0.24;
+        const turn = facing + (n ? -s * 0.82 : spin + (still ? 0 : Math.sin(now / 1500) * 0.16));
+        // back among the rest, whole turns it has made don't unwind
+        if (n) h.holder.rotation.y -= Math.round((h.holder.rotation.y - turn) / (Math.PI * 2)) * Math.PI * 2;
+        h.holder.position.x += (at - h.holder.position.x) * ease;
+        h.holder.position.z += (z - h.holder.position.z) * ease;
+        h.holder.rotation.y += (turn - h.holder.rotation.y) * ease;
+      }
+      if (list.length) anchors.set(anchor, { x, y: RAIL_Y + 0.06, z: 0.24 });
+    },
+    /** takes the bibs down (their textures are the heaviest thing here); set() hangs them again */
+    clear() {
+      gen++;
+      list = [];
+      for (const h of hung.splice(0)) { scene.remove(h.holder); hall.untap(h.hit); h.j.dispose(); }
+    },
+  };
+}
+
+/** a printer's model, in `g`; gives back the print on its front, to run down as it prints */
+export async function addPrinter(THREE: any, hall: Hall, id: PrinterId, g: any, gone: () => boolean): Promise<any[]> {
+  const res = await fetch(printerModel(id));
+  if (!res.ok) return [];
+  const buf = await res.arrayBuffer();
+  const gltf: any = await new Promise((ok, no) => new THREE.GLTFLoader().parse(buf, "/models/printers/", ok, no));
+  if (gone()) return [];
+  hall.adopt(gltf.scene);
+  const feeds: any[] = [];
+  gltf.scene.traverse((o: any) => {
+    if (!o.isMesh || !/_print_front/.test(o.name) || !o.material?.map) return;
+    o.material.map.wrapS = o.material.map.wrapT = THREE.RepeatWrapping;
+    o.material.map.needsUpdate = true;
+    feeds.push(o.material.map);
+  });
+  g.add(gltf.scene);
+  return feeds;
 }

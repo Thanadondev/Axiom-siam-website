@@ -555,6 +555,31 @@ button.st-tag:hover { border-color: rgba(255,255,255,.55); }
 .up-play .dz-panel h1.ah2 { font-size: 18px; }
 .up-play .dz-panel .asub + .ah2 { margin-top: 16px; }
 .up-play[data-drag]::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 3px dashed var(--brand); border-radius: 18px; background: rgba(var(--glow-rgb), .08); pointer-events: none; }
+/* the printed jobs in 3D (WorksScene): the list by printer, and the picked one's colours */
+.wk-play { --side: 360px; }
+.wk-list { display: grid; gap: 16px; }
+.wk-list .ah2 { margin: 0 0 8px; font-size: 15px; }
+.wk-list .ah2 small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.wk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); gap: 8px; }
+.wk-grid button { display: grid; gap: 6px; padding: 6px; border: 1.5px solid var(--border); border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 12.5px; font-weight: 700; text-align: left; cursor: pointer; }
+.wk-grid button:hover { border-color: var(--brand); }
+.wk-grid button[aria-selected="true"] { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(var(--glow-rgb), .2); }
+.wk-grid img { width: 100%; aspect-ratio: 1038 / 1209; object-fit: cover; border-radius: 7px; background: #fff; }
+.wk-grid small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+.wk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.wk-head b { font-size: 17px; }
+.wk-sw { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.wk-sw i { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(127,127,127,.55); }
+.wk-title { padding-left: 14px; }
+/* stacked: the picked one first, then its own printer's jobs (the tabs go to the others) */
+@media (max-width: 980px) {
+  .wk-play .dz-sum { order: -1; }
+  .wk-play .wk-list > div:not([data-on]) { display: none; }
+}
+.wk-flat { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.wk-flat figure { margin: 0; }
+.wk-flat img { width: 100%; border-radius: 10px; background: #fff; }
+.wk-flat figcaption { font-size: 12px; }
 /* the account's rooms in 3D (AccountScene): the tabs along the top, the open one's cards down the side */
 .acc-play { --side: 430px; }
 .acc-who { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 14px 7px 8px; border-radius: 14px; background: rgba(17,18,20,.78); backdrop-filter: blur(8px); }
@@ -617,16 +642,6 @@ button.st-tag:hover { border-color: rgba(255,255,255,.55); }
 .ca-actions { width: 100%; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
 .ca-actions .abtn { flex: 1 1 160px; }
 /* the work gallery (app/works): the jobs beside the 3D bib */
-.sc-wrap { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; margin-top: 12px; }
-.sc-list { display: flex; flex-direction: column; gap: 6px; max-height: 640px; overflow-y: auto; padding-right: 4px; }
-.sc-list button { display: flex; align-items: center; gap: 10px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: none; color: inherit; cursor: pointer; text-align: left; font: inherit; font-size: 13px; }
-.sc-list button[aria-selected="true"] { border-color: var(--brand, #2563eb); background: color-mix(in srgb, var(--brand, #2563eb) 8%, transparent); }
-.sc-list img { width: 44px; height: 51px; object-fit: cover; border-radius: 6px; flex: none; }
-.sc-list small { color: var(--muted); }
-.sc-stage { min-height: 640px; }
-@media (max-width: 760px) { .sc-wrap { grid-template-columns: 1fr; } .sc-list { flex-direction: row; overflow-x: auto; max-height: none; } .sc-list button { flex: none; } .sc-stage { min-height: 480px; } }
-.sc-use { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
-.sc-use .asub { flex: 1 1 280px; margin: 0; font-size: 13px; }
 /* the bib designer opened from a job on /works */
 .bd-from { display: flex; align-items: center; gap: 12px; }
 .bd-from img { width: 44px; height: 51px; object-fit: cover; border-radius: 6px; flex: none; }
