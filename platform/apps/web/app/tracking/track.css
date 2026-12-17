@@ -1,4 +1,5 @@
-/* /tracking: the factory picture with the line and a pin (components/FactoryTrack.tsx), the order card beside it */
+/* /tracking: the factory picture with the line and a pin (components/FactoryTrack.tsx), the order card beside it;
+   in 3D (components/TrackScene.tsx) the same parts over the scene: the last block here */
 
 .tk { width: min(1480px, calc(100vw - 2 * clamp(16px, 3vw, 40px))); margin: 0 auto; padding: clamp(18px, 3vw, 36px) 0 clamp(36px, 5vw, 64px); }
 .tk-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; margin-bottom: 18px; }
@@ -122,8 +123,33 @@
   .tk-top, .tk-err, .tk-card, .tk-mapbar, .tk-about { margin-left: 16px; margin-right: 16px; }
   .tk-scroll { border-radius: 0; }
   .tk-form { width: 100%; }
+  .tk-stop::before { content: ""; position: absolute; inset: -7px; border-radius: 50%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tk-pin::after { animation: none; }
   .tk-stop, .tk-tip, .tk-fly, .tk-near, .tk-bar i, .tk-steps li { transition: none; }
+}
+
+/* --- in 3D: the number in the bar on top, the order then its steps down the side ------------------------ */
+.tk-play { --side: 372px; }
+.tk-play .tk-form { flex: 1 1 320px; width: auto; max-width: 480px; }
+.tk-play .tk-form .ax-field { min-height: 46px; padding: 0 14px; font-size: 16px; border-radius: 12px; border-color: rgba(255, 255, 255, .22); background: rgba(17, 18, 20, .82); backdrop-filter: blur(8px); }
+.tk-play .tk-form .ax-btn { min-height: 46px; }
+.tk-play .tk-err { flex: 0 1 auto; margin: 0; padding: 8px 14px; border-radius: 12px; background: rgba(17, 18, 20, .86); }
+.tk-play .dz-sum { display: flex; flex-direction: column; gap: 10px; }
+.tk-play .tk-intro { font-size: 13.5px; }
+.tk-play .tk-ship { padding: 10px 12px; }
+.tk-play .tk-actions .ax-btn { min-height: 38px; padding: 0 14px; font-size: 13px; }
+.app.ax .tk-play .dz-panel { padding: 10px; }
+.tk-pick li { display: block; padding: 0; }
+.tk-pick button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 9px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; }
+.tk-pick button:hover, .tk-pick li[data-open] { background: rgba(255, 255, 255, .06); }
+.tk-pick p { margin: 0; padding: 0 8px 11px 40px; font-size: 13px; line-height: 1.6; color: var(--ax-ink-2); }
+.tk-pick li[data-state="todo"][data-open] { opacity: 1; }
+.tk-play .st-tag[data-on] { z-index: 2; }
+@media (min-width: 981px) { .tk-play .tk-form .ax-field { font-size: 13.5px; } }
+@media (max-width: 980px) {
+  .tk-play .tk-form { max-width: none; }
+  .tk-play .tk-err { background: none; padding: 0; }
+  .tk-play .tk-err, .tk-play .dz-top > * { margin-left: 0; margin-right: 0; }
 }

@@ -261,7 +261,7 @@ describe("ordering bibs designed on the web", () => {
   }, 60_000);
 });
 
-describe("ordering the basketball singlet from the kit studio (/shop/bib)", () => {
+describe("ordering the bib from the kit studio (/shop/bib)", () => {
   const DESIGN = "55555555-5555-4555-8555-555555555555";
   // what the kit studio saves (apps/web/lib/kits.ts KitConfig + the roster)
   const kitState = (kit = "bib") => ({
@@ -275,7 +275,7 @@ describe("ordering the basketball singlet from the kit studio (/shop/bib)", () =
     return new OrdersService(prisma, settings, notify, undefined, new BibJobService(prisma, store));
   };
 
-  it("is cut on the bib template, so the order gets the same job package, named by the kit's code", async () => {
+  it("is cut on the bib template, so the order gets the same job package, named as any bib", async () => {
     designs.push({ id: DESIGN, userId: USER, stateJson: kitState() });
     const svc = await services();
     const res = await svc.create(USER, CreateOrderSchema.parse({
@@ -288,9 +288,9 @@ describe("ordering the basketball singlet from the kit studio (/shop/bib)", () =
     expect(res.breakdown).toMatchObject({ garment: "bib_n", unitPrice: 252, subtotal: 252 * 3 });
     const o = orders[0];
     expect(files).toHaveLength(1);
-    expect(files[0]).toMatchObject({ orderId: o.id, name: `${o.orderNo} BK-03 (ML).zip` });
+    expect(files[0]).toMatchObject({ orderId: o.id, name: `${o.orderNo} N-bib (ML).zip` });
     const { unzipSync } = await import("fflate");
-    const names = Object.keys(unzipSync(readFileSync(join(dir, "order-files", files[0].path)))).map(n => n.replaceAll(`${o.orderNo} BK-03 (ML)`, "<job>"));
+    const names = Object.keys(unzipSync(readFileSync(join(dir, "order-files", files[0].path)))).map(n => n.replaceAll(`${o.orderNo} N-bib (ML)`, "<job>"));
     expect(names.filter(n => n.endsWith(".pdf")).sort()).toEqual(["<job>/L/01 No.4 SATO_ol.pdf", "<job>/M/01 No.7 鈴木_ol.pdf", "<job>/M/02 No.23 TANAKA_ol.pdf"]);
     expect(names).toContain("<job>/<job>_M.jpg");
     // and the order page says the website made them

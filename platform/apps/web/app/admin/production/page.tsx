@@ -385,7 +385,7 @@ function Drawer({ id, token, onClose, onMove, onStep, onChanged, busy }: {
             )}
             {(snap?.kind === "bib-design" || designerPrint || (snap?.kind === "kit-studio" && KITS_ON_BIB.includes(String(snap.kit).toLowerCase()))) && (
               <BibJobLine o={o} built={zips.length > 0} token={token} onChanged={fetchOne}
-                what={snap.kind === "bib-design" ? "เอี๊ยมออกแบบบนเว็บ" : designerPrint ? "เอี๊ยมจากโปรแกรมออกแบบขั้นสูง (ไซซ์อื่นย่อ-ขยายจากไซซ์ที่ออกแบบ)" : "เสื้อบาสออกแบบบนเว็บ (ตัดบนแพทเทิร์นเอี๊ยม CB-005)"} />
+                what={snap.kind === "bib-design" ? "เอี๊ยมออกแบบบนเว็บ" : designerPrint ? "เอี๊ยมจากโปรแกรมออกแบบขั้นสูง (ไซซ์อื่นย่อ-ขยายจากไซซ์ที่ออกแบบ)" : "เอี๊ยมจากห้องออกแบบ 3D"} />
             )}
             {zips.length > 0 && <NasLine o={o} zips={zips} token={token} onChanged={fetchOne} />}
             {!["cancelled", "refunded"].includes(o.status) && (

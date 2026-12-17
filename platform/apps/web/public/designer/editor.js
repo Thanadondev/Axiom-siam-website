@@ -18,7 +18,7 @@ let history = [], hIndex = -1, restoring = false;
 
 const $ = s => document.querySelector(s);
 const stage = $("#stage");
-window.addEventListener("error", ev => { const h = document.getElementById("hint"); if (h) { h.style.color = "#ff6b6b"; h.textContent = "ERROR: " + (ev.message || (ev.error && ev.error.message) || ev); } });
+window.addEventListener("error", ev => { const h = document.getElementById("hint"); if (h) { h.classList.add("bad"); h.style.color = "#ff6b6b"; h.textContent = "ERROR: " + (ev.message || (ev.error && ev.error.message) || ev); } });
 
 /* ---------- right panel markup ---------- */
 $("#right").innerHTML = `
@@ -432,7 +432,23 @@ function resize() {
   canvas.setHeight(r.height);
   canvas.renderAll();
 }
-window.addEventListener("resize", () => { if (canvas) { resize(); } });
+/** phones: the tools under the canvas, the panel from below (index.html's phone rules) */
+const onPhone = () => window.matchMedia("(max-width: 760px)").matches;
+let stageWidth = 0;
+// the canvas follows its stage: the window turned or resized, the phone's panel opened or closed
+new ResizeObserver(() => {
+  if (!canvas) return;
+  const w = stage.clientWidth, turned = w !== stageWidth;
+  stageWidth = w;
+  resize();
+  if (turned && onPhone()) zoomFit();
+}).observe(stage);
+$("#dockPanel").onclick = ev => {
+  const open = document.documentElement.classList.toggle("panelopen");
+  ev.currentTarget.setAttribute("aria-expanded", open);
+  resize(); zoomFit();
+};
+$("#dockOrder").onclick = () => $("#wizOpen").click();
 
 /* artboard + jersey template (locked background) */
 let TPL_SIZE = "M";
@@ -685,7 +701,7 @@ function applyZoom(z, pointer) {
   $("#zoomLbl").textContent = Math.round(z * 100) + "%";
 }
 function zoomFit() {
-  const pad = 60;
+  const pad = onPhone() ? 24 : 60;
   const zx = (canvas.getWidth() - pad) / ART.w;
   const zy = (canvas.getHeight() - pad) / ART.h;
   const z = Math.min(zx, zy);
@@ -850,11 +866,54 @@ function newShapeFromDrag(tool, a, b) {
 }
 
 /* ---------- canvas events ---------- */
+/** where an event is on the screen: a finger's touch carries its point in its touches */
+function clientPoint(e) { const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e; return { x: t.clientX, y: t.clientY }; }
+
+/** two fingers on the canvas: pinch to zoom, drag to move the view. What the first finger had begun is undone. */
+function bindPinch() {
+  let last = null, held = false;
+  const read = e => {
+    const r = stage.getBoundingClientRect(), [a, b] = e.touches;
+    return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top };
+  };
+  stage.addEventListener("touchstart", e => {
+    if (e.touches.length < 2) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.touches.length > 2) return;
+    const tr = canvas._currentTransform;
+    if (tr) {
+      const { left, top, scaleX, scaleY, skewX, skewY, angle, flipX, flipY } = tr.original;
+      tr.target.set({ left, top, scaleX, scaleY, skewX, skewY, angle, flipX, flipY }); tr.target.setCoords();
+      canvas._currentTransform = null;
+    }
+    canvas._groupSelector = null;
+    if (tempObj) { canvas.remove(tempObj); tempObj = null; }
+    drawing = false; isPanning = false; lastPan = null; clearGuides();
+    last = read(e); held = true;
+    canvas.requestRenderAll();
+  }, { capture: true, passive: false });
+  // on the window, ahead of the canvas library's own listener on the document
+  window.addEventListener("touchmove", e => {
+    if (!held) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.touches.length < 2 || !last) { last = null; return; }
+    const now = read(e);
+    applyZoom(canvas.getZoom() * now.d / last.d, { x: last.x, y: last.y });
+    const vpt = canvas.viewportTransform;
+    vpt[4] += now.x - last.x; vpt[5] += now.y - last.y;
+    canvas.setViewportTransform(vpt);
+    last = now;
+  }, { capture: true, passive: false });
+  // the last finger's end goes on to the canvas, which then listens for the next touch again
+  ["touchend", "touchcancel"].forEach(t => window.addEventListener(t, e => { last = null; if (!e.touches.length) held = false; }, true));
+}
+
 function bindCanvasEvents() {
+  bindPinch();
   canvas.on("mouse:down", opt => {
     const e = opt.e;
     if (curTool === "hand" || spaceDown || e.button === 1) {
-      isPanning = true; lastPan = { x: e.clientX, y: e.clientY }; canvas.setCursor("grabbing"); return;
+      isPanning = true; lastPan = clientPoint(e); canvas.setCursor("grabbing"); return;
     }
     const p = canvas.getPointer(e);
     if (curTool === "gradient") { gradDragStart(p); return; }
@@ -874,9 +933,9 @@ function bindCanvasEvents() {
   canvas.on("mouse:move", opt => {
     const e = opt.e;
     if (isPanning && lastPan) {
-      const vpt = canvas.viewportTransform;
-      vpt[4] += e.clientX - lastPan.x; vpt[5] += e.clientY - lastPan.y;
-      canvas.setViewportTransform(vpt); lastPan = { x: e.clientX, y: e.clientY }; return;
+      const vpt = canvas.viewportTransform, at = clientPoint(e);
+      vpt[4] += at.x - lastPan.x; vpt[5] += at.y - lastPan.y;
+      canvas.setViewportTransform(vpt); lastPan = at; return;
     }
     const p = canvas.getPointer(e);
     if (curTool === "gradient") { gradDragMove(p, e.shiftKey); return; }
@@ -1096,6 +1155,7 @@ function bindExtra() {
     if (!guides.length) return;
     const ctx = canvas.contextTop; const vpt = canvas.viewportTransform;
     ctx.save(); ctx.setTransform(vpt[0], vpt[1], vpt[2], vpt[3], vpt[4], vpt[5]);
+    canvas.contextTopDirty = true; // so the next render wipes this layer first
     ctx.strokeStyle = "#f43f5e"; ctx.lineWidth = 1 / canvas.getZoom(); ctx.setLineDash([4, 3]);
     guides.forEach(g => { ctx.beginPath(); if (g.vert) { ctx.moveTo(g.x, 0); ctx.lineTo(g.x, ART.h); } else { ctx.moveTo(0, g.y); ctx.lineTo(ART.w, g.y); } ctx.stroke(); });
     ctx.restore();
@@ -1827,6 +1887,7 @@ function bindRulers() {
     if (!guidesShown || !userGuides.length) return;
     const ctx = canvas.contextTop, vpt = canvas.viewportTransform, z = canvas.getZoom();
     ctx.save(); ctx.setTransform(vpt[0], vpt[1], vpt[2], vpt[3], vpt[4], vpt[5]);
+    canvas.contextTopDirty = true; // so the next render wipes this layer first
     ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 1 / z;
     const far = 1e5;
     userGuides.forEach(q => { ctx.beginPath(); if (q.axis === "x") { ctx.moveTo(q.v, -far); ctx.lineTo(q.v, far); } else { ctx.moveTo(-far, q.v); ctx.lineTo(far, q.v); } ctx.stroke(); });

@@ -452,7 +452,7 @@ export default function AdminPage() {
             )}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(320px,1fr))", gap: 18 }}>
+          <div className="cols2">
             <div className="acard" style={{ marginTop: 0 }}>
               <h2 className="ah2">ดีไซเนอร์ทำรายได้สูงสุด</h2>
               {topD.length === 0 ? <p className="asub">ยังไม่มีข้อมูล</p> : (
@@ -953,7 +953,7 @@ export default function AdminPage() {
             </div>
             <p className="dim" style={{ marginTop: 6 }}>ระบบจะเลือกขั้นที่ "สั่งตั้งแต่" สูงสุดที่ยังไม่เกินจำนวนจริง</p>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginTop: 20 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(210px,100%),1fr))", gap: 20, marginTop: 20 }}>
               <div>
                 <h3 className="flabel" style={{ margin: 0 }}>ส่วนเพิ่มตามชนิดผ้า (บาท/ตัว)</h3>
                 {Object.keys(cfg.pricing.fabric).map(k => (

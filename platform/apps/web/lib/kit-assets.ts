@@ -178,7 +178,7 @@ function clearWhiteBackground(ctx: CanvasRenderingContext2D, w: number, h: numbe
 /**
  * Checks, trims and re-encodes an uploaded logo; throws a message for the customer.
  * Kept at print resolution (importPrintLogo): the kit studio's designs are printed
- * from it (the basketball singlet's job is built from this very file).
+ * from it (the bib's job is built from this very file).
  */
 export async function importLogo(file: File): Promise<KitAsset> {
   const p = await importPrintLogo(file);

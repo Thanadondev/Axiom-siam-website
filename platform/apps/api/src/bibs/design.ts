@@ -20,7 +20,7 @@ export type SponsorSlot = (typeof SPONSOR_SLOTS)[number];
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "colour must be #RRGGBB").transform(s => s.toLowerCase());
 
 /**
- * The bib designer's patterns: plain, stripes, hoops; the kit studio's as its 3D singlet shows
+ * The bib designer's patterns: plain, stripes, hoops; the kit studio's as its 3D bib shows
  * them (cut on this template): a diagonal sash, a chest band, side panels, pinstripes and rings;
  * and the rest (patterns.ts): halves, a yoke, a chevron, a zigzag, waves, checks, dots, halftone
  * and camo.
@@ -107,8 +107,8 @@ export const BibDesignSchema = z.object({
   sponsors: z.object(Object.fromEntries(SPONSOR_SLOTS.map(s => [s, LOGO_URL.optional()])) as Record<SponsorSlot, z.ZodOptional<typeof LOGO_URL>>).default({}),
   /** the team's own font for names and numbers (uploaded in the kit studio); ours stand in for what it lacks */
   fontUrl: z.string().regex(/^\/uploads\/kit-assets\/fonts\/[a-f0-9]{64}\.(ttf|otf|woff|woff2)$/).optional(),
-  /** made in the kit studio: the kit, named on the order sheet and the job folder */
-  kit: z.object({ id: z.string().max(20), code: z.string().max(12), name: z.string().max(30), fabric: z.string().max(10).optional() }).optional(),
+  /** made in the kit studio: the kit, and its fabric for the order sheet and the print manager */
+  kit: z.object({ id: z.string().max(20), fabric: z.string().max(10).optional() }).optional(),
 }).superRefine((d, ctx) => {
   if (d.product === "bib_r" && d.sides.length !== 2) ctx.addIssue({ code: "custom", path: ["sides"], message: "a reversible bib needs both sides" });
   if (d.product === "bib_n" && d.sides.length !== 1) ctx.addIssue({ code: "custom", path: ["sides"], message: "a normal bib has one side" });

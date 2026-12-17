@@ -176,7 +176,7 @@ function Checkout() {
 
   return (
     <AppShell wide>
-      <Link href="/account" className="asub" style={{ display: "inline-block", marginBottom: 12 }}>← กลับไปบัญชีของฉัน</Link>
+      <Link href="/account" className="asub back" style={{ display: "inline-block", marginBottom: 12 }}>← กลับไปบัญชีของฉัน</Link>
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.5fr) minmax(0,1fr)", gap: 18, alignItems: "start" }}>
         <div>
@@ -278,7 +278,7 @@ function Checkout() {
                   <label key={a.id} className="addr" style={{ display: "flex", gap: 10, cursor: "pointer", borderColor: addrId === a.id ? "var(--brand)" : undefined }}>
                     <input type="radio" name="addr" checked={addrId === a.id} onChange={() => setAddrId(a.id)} style={{ marginTop: 3 }} />
                     <div style={{ fontSize: 13.5, lineHeight: 1.6 }}>
-                      <b>{a.recipient}</b> · {a.phone}{a.isDefault && <span className="tag blue"> ค่าเริ่มต้น</span>}
+                      <b>{a.recipient}</b> · {a.phone}{a.isDefault && <span className="tag blue default">ค่าเริ่มต้น</span>}
                       <div className="dim">{a.line1} {a.line2} {a.district} {a.province} {a.postalCode}</div>
                     </div>
                   </label>

@@ -107,7 +107,7 @@ export default function ShowcasePage() {
         <div className="sc-cards">
           {[
             { img: "/portfolio/ex_01.png", t: "ฟุตบอลทีมชาติ", d: "ลายไล่เฉด สีสด พิมพ์เต็มตัว" },
-            { img: "/portfolio/ex_02.png", t: "บาสเกตบอล", d: "ผ้าตาข่ายระบายอากาศ เบอร์ใหญ่ชัด" },
+            { img: "/portfolio/ex_02.png", t: "เอี๊ยม (Bib)", d: "ผ้าตาข่ายระบายอากาศ เบอร์ใหญ่ชัด" },
             { img: "/portfolio/ex_03.png", t: "วิ่ง / มาราธอน", d: "เนื้อเบา แห้งไว โลโก้สปอนเซอร์คมกริบ" },
             { img: "/portfolio/ex_04.png", t: "เสื้อทีมองค์กร", d: "ขลิบเนี้ยบ งานสั่งผลิตจำนวนมาก" },
           ].map((c, i) => (

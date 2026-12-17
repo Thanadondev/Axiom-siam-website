@@ -186,7 +186,8 @@ const imageCache = new Map<string, Promise<HTMLImageElement | null>>();
 function imageOnce(src: string): Promise<HTMLImageElement | null> {
   return new Promise(res => {
     const img = new Image();
-    img.onload = () => res(img);
+    // decoded off the main thread, so drawing it doesn't hold a frame up
+    img.onload = () => { const ok = () => res(img); img.decode().then(ok, ok); };
     img.onerror = () => res(null);
     img.src = src;
   });
@@ -932,7 +933,7 @@ export function buildJersey(THREE: any, cut: KitCut, opts: { hanger?: boolean; t
  * A jersey from a Blender export. Parts are found by material name; the
  * measurements (top, hem, W, nw) come from the glTF extras on the model.
  */
-export function buildJerseyFromModel(THREE: any, root: any, opts: { hanger?: boolean; textureSize?: number } = {}): Jersey {
+export function buildJerseyFromModel(THREE: any, root: any, opts: JerseyOptions = {}): Jersey {
   const group = new THREE.Group();
   const disposables: any[] = [];
   const keep = <T,>(o: T) => { disposables.push(o); return o; };
@@ -1031,7 +1032,7 @@ export function buildJerseyFromModel(THREE: any, root: any, opts: { hanger?: boo
       mats.Cord.color.copy(lin(THREE, c.trim));
       applyFabric([skin.material, mats.Sleeve], look.fabric, weave);
       if (look.inside && rest && lining.length) {
-        inner ??= createSkin(THREE, keep, skinDims, bb, opts.textureSize ?? 1024, rest, true);
+        inner ??= createSkin(THREE, keep, skinDims, bb, (opts.textureSize ?? 1024) / (opts.lite ? 2 : 1), rest, true);
         inner.paint(look.inside, false);
         applyFabric([inner.material], look.inside.fabric, weave);
         for (const m of lining) m.material = inner.material;
@@ -1056,6 +1057,15 @@ const modelCache = new Map<string, Promise<ArrayBuffer>>();
  * front fallen flat onto the back from the chest down (scripts/blender/hang_flat.py).
  */
 const HANG_MODELS = new Set(["bib"]);
+/** and of those, the ones with a lighter copy (scripts/blender/lite_glb.mjs: a sixth of the triangles) */
+const LITE_MODELS = new Set(["bib"]);
+
+export interface JerseyOptions {
+  hanger?: boolean;
+  textureSize?: number;
+  /** one of several in a scene: the lighter model where there is one, and the inside painted at half the size */
+  lite?: boolean;
+}
 
 /**
  * The kit's Blender model if it loads, otherwise the code-built jersey.
@@ -1065,9 +1075,9 @@ const HANG_MODELS = new Set(["bib"]);
 export async function loadJersey(
   THREE: any,
   kit: { id: string; cut: KitCut },
-  opts: { hanger?: boolean; textureSize?: number } = {},
+  opts: JerseyOptions = {},
 ): Promise<Jersey> {
-  const url = `/models/kits/${kit.id}${opts.hanger && HANG_MODELS.has(kit.id) ? "_hang" : ""}.glb`;
+  const url = `/models/kits/${kit.id}${opts.hanger && HANG_MODELS.has(kit.id) ? `_hang${opts.lite && LITE_MODELS.has(kit.id) ? "_lite" : ""}` : ""}.glb`;
   try {
     if (!THREE.GLTFLoader) throw new Error("GLTFLoader not loaded");
     let buf = modelCache.get(url);

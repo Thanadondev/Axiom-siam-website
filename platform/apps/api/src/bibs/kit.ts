@@ -2,15 +2,12 @@ import type { BibDesign, RosterRow } from "./design";
 import { BIB_SIZES, type BibSize } from "./template";
 
 /**
- * Kits from the kit studio (/shop/[kit]) that are cut on the bib template: the
- * basketball singlet is the factory's bib (CB-005), one side. Their orders get
- * the same job package as a bib designed on the web.
+ * The kit studio's bib (/shop/bib), cut on the bib template (CB-005). The factory has no
+ * basketball shirt: that is the bib. Its orders get the same job package as a bib designed
+ * on the web, named the same way (N-bib / R-bib).
  */
-export const KITS_ON_BIB: Record<string, { code: string; name: string }> = {
-  bib: { code: "BK-03", name: "Basketball" },
-  // the same kit's old id (/shop/rim): designs and orders saved before the rename still get their print files
-  rim: { code: "BK-03", name: "Basketball" },
-};
+// rim: the same kit's old id (/shop/rim): designs and orders saved before the rename still get their print files
+const KITS_ON_BIB = ["bib", "rim"];
 
 /** what the kit studio saves with a design (apps/web/lib/kits.ts KitConfig, plus the uploaded files) */
 export interface KitSnapshot {
@@ -35,7 +32,7 @@ export interface KitSnapshot {
 export function kitOnBib(s: unknown): s is KitSnapshot {
   if (!s || typeof s !== "object") return false;
   const k = s as Record<string, unknown>;
-  return k.kind === "kit-studio" && typeof k.kit === "string" && !!KITS_ON_BIB[k.kit.toLowerCase()] && !!k.colors && typeof k.colors === "object";
+  return k.kind === "kit-studio" && typeof k.kit === "string" && KITS_ON_BIB.includes(k.kit.toLowerCase()) && !!k.colors && typeof k.colors === "object";
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -53,13 +50,12 @@ export function kitLogoUrl(s: KitSnapshot): string | undefined {
 
 /**
  * The kit studio's design as a bib design, for the given pieces (one per row,
- * by size). What the 3D singlet shows is what prints: body, pattern in the
+ * by size). What the 3D bib shows is what prints: body, pattern in the
  * stripe colour, name and number in the number colour, trim bands where the
  * trim level puts them, the chest logo (the team's or the Axiom mark) on the
  * wearer's right and the small number opposite.
  */
 export function kitBibDesign(s: KitSnapshot, roster: RosterRow[]): BibDesign {
-  const kit = KITS_ON_BIB[s.kit.toLowerCase()];
   // the trim levels: none · neck · neck + armholes · neck + armholes + hem (lib/kits.ts trimEdges)
   const t = s.trim;
   const on = { neck: t !== "none", arm: t === "neckarm" || t === "full", hem: t === "full" };
@@ -99,7 +95,7 @@ export function kitBibDesign(s: KitSnapshot, roster: RosterRow[]): BibDesign {
     logoTint: s.logoTint === true,
     axiomMark: s.logo === "axiom" || s.logo === undefined,
     ...(fontUrl && /^\/uploads\/kit-assets\/fonts\/[a-f0-9]{64}\.(ttf|otf|woff|woff2)$/.test(fontUrl) ? { fontUrl } : {}),
-    kit: { id: s.kit.toLowerCase(), code: kit.code, name: kit.name, ...(s.fabric ? { fabric: String(s.fabric).slice(0, 10) } : {}) },
+    kit: { id: s.kit.toLowerCase(), ...(s.fabric ? { fabric: String(s.fabric).slice(0, 10) } : {}) },
   };
 }
 

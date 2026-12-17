@@ -4,7 +4,7 @@ import { DesignsService } from "./designs.service";
 describe("my designs list", () => {
   it("says which editor made each design: a 3D-studio design carries its kit, the advanced designer's none", async () => {
     const rows = [
-      { id: "a", name: "เสื้อบาสเกตบอล · 7 ตัว", previewUrl: null, mode: "reversible", updatedAt: new Date() },
+      { id: "a", name: "เอี๊ยม (Bib) · 7 ตัว", previewUrl: null, mode: "reversible", updatedAt: new Date() },
       { id: "b", name: "TEST (5 ตัว)", previewUrl: null, mode: "single", updatedAt: new Date() },
     ];
     const prisma = {

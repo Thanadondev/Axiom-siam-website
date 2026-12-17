@@ -74,7 +74,7 @@ export default function OrderDetail() {
 
   return shell(
     <>
-      <Link href="/account" className="asub" style={{ display: "inline-block", marginBottom: 12 }}>{L("← กลับไปบัญชีของฉัน", "← Back to my account", "← マイアカウントへ戻る")}</Link>
+      <Link href="/account" className="asub back" style={{ display: "inline-block", marginBottom: 12 }}>{L("← กลับไปบัญชีของฉัน", "← Back to my account", "← マイアカウントへ戻る")}</Link>
 
       <div className="acard">
         <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
@@ -83,7 +83,7 @@ export default function OrderDetail() {
             <h1 className="atitle" style={{ marginBottom: 2 }}>{o.orderNo}</h1>
             <p className="asub">{L("สั่งเมื่อ", "Ordered", "ご注文日")} {dt(o.createdAt)} · {summaryIn(lang, o.fabricSummary)}</p>
           </div>
-          <div style={{ textAlign: "right" }}>
+          <div className="od-total">
             <div className="kpivalue" style={{ color: "var(--brand)" }}>{baht(o.total)}</div>
             {o.balance && o.balance.paid > 0 && (
               <div className="dim" style={{ margin: "2px 0 6px" }}>
@@ -98,13 +98,11 @@ export default function OrderDetail() {
 
         {/* progress */}
         {!cancelled && (
-          <div style={{ display: "flex", gap: 4, marginTop: 20, flexWrap: "wrap" }}>
+          <div className="od-flow">
             {FLOW.map((s, i) => (
-              <div key={s} style={{ flex: "1 1 90px", minWidth: 90 }}>
-                <div style={{ height: 5, borderRadius: 4, background: i <= stepIdx ? "var(--brand)" : "var(--border)" }} />
-                <div className="dim" style={{ marginTop: 6, fontWeight: i === stepIdx ? 700 : 400, color: i === stepIdx ? "var(--brand)" : undefined }}>
-                  {status(s)}
-                </div>
+              <div key={s} data-done={i <= stepIdx ? "" : undefined} data-now={i === stepIdx ? "" : undefined}>
+                <i />
+                <div className="dim">{status(s)}</div>
               </div>
             ))}
           </div>
@@ -158,7 +156,7 @@ export default function OrderDetail() {
           <div className="acard">
             <h2 className="ah2">{L("รายการ", "Items", "ご注文明細")}</h2>
             <div className="tablewrap">
-              <table className="atable" style={{ minWidth: 380 }}>
+              <table className="atable" style={{ minWidth: 250 }}>
                 <thead><tr><th>{L("ไซส์", "Size", "サイズ")}</th><th>{L("จำนวน", "Qty", "枚数")}</th><th>{L("ราคา/ตัว", "Each", "単価")}</th><th>{L("รวม", "Total", "小計")}</th></tr></thead>
                 <tbody>
                   {o.items.map((it: any) => (
@@ -172,7 +170,7 @@ export default function OrderDetail() {
               <>
                 <h2 className="ah2" style={{ marginTop: 20 }}>{L("รายชื่อนักกีฬา", "Players", "選手名簿")}</h2>
                 <div className="tablewrap">
-                  <table className="atable" style={{ minWidth: 380 }}>
+                  <table className="atable" style={{ minWidth: 250 }}>
                     <thead><tr><th>{L("ชื่อ", "Name", "名前")}</th><th>{L("เบอร์", "No.", "番号")}</th><th>{L("ไซส์", "Size", "サイズ")}</th></tr></thead>
                     <tbody>
                       {o.items.flatMap((it: any) => it.roster.map((r: any) => (

@@ -7,14 +7,16 @@
 export type KitPrim = { geo: any; mat: any; local: any };
 export type KitPrims = Record<string, KitPrim[]>;
 
-const URL = "/models/factory/factory_kit.glb";
-let pending: Promise<KitPrims | null> | null = null;
+const FACTORY = "/models/factory/factory_kit.glb";
+/** the line's machines, the packing table and the delivery truck (scripts/blender/process_kit.py) */
+const PROCESS = "/models/factory/process_kit.glb";
+const pending = new Map<string, Promise<KitPrims | null>>();
 
-/** loads the props once per page; resolves null if the file can't be loaded */
-export function loadFactoryKit(THREE: any): Promise<KitPrims | null> {
-  if (!pending) {
-    pending = new Promise(resolve => {
-      new THREE.GLTFLoader().load(URL, (gltf: any) => {
+function loadProps(THREE: any, url: string): Promise<KitPrims | null> {
+  let p = pending.get(url);
+  if (!p) {
+    p = new Promise(resolve => {
+      new THREE.GLTFLoader().load(url, (gltf: any) => {
         gltf.scene.updateMatrixWorld(true);
         const prims: KitPrims = {};
         gltf.scene.children.forEach((root: any) => {
@@ -30,10 +32,28 @@ export function loadFactoryKit(THREE: any): Promise<KitPrims | null> {
           prims[root.name] = list;
         });
         resolve(prims);
-      }, undefined, () => { pending = null; resolve(null); });
+      }, undefined, () => { pending.delete(url); resolve(null); });
     });
+    pending.set(url, p);
   }
-  return pending;
+  return p;
+}
+
+/** loads the props once per page; resolves null if the file can't be loaded */
+export const loadFactoryKit = (THREE: any) => loadProps(THREE, FACTORY);
+export const loadProcessKit = (THREE: any) => loadProps(THREE, PROCESS);
+
+/** one prop as a group of its own (the meshes share the loaded geometry: nothing to dispose per copy) */
+export function makeProp(THREE: any, prims: KitPrims | null, name: string) {
+  const g = new THREE.Group();
+  (prims?.[name] ?? []).forEach(({ geo, mat, local }) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.applyMatrix4(local);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  });
+  return g;
 }
 
 /**

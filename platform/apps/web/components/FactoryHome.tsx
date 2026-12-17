@@ -6,9 +6,9 @@ import { tri, type Lang } from "../lib/i18n";
 import { videoOk } from "../lib/motion";
 import { isSoon } from "../lib/launch";
 import { STATIONS, type Station, type T3 } from "../lib/stations";
+import { CONTACT_LINE, CONTACT_LINE_URL } from "../lib/line";
 
 const CONTACT_EMAIL = "techkairos241@gmail.com";
-const CONTACT_LINE = "@axiomsiam";
 
 /** where each station sits on the picture; the words come from lib/stations.ts */
 type Spot = Station & {
@@ -224,7 +224,7 @@ export default function FactoryHome({ lang }: { lang: Lang }) {
               : (
                 <div className="fx-contact">
                   <a href={`mailto:${CONTACT_EMAIL}`} className="ax-btn solid">{CONTACT_EMAIL}</a>
-                  <span>LINE: {CONTACT_LINE}</span>
+                  <a href={CONTACT_LINE_URL} target="_blank" rel="noopener noreferrer" className="ax-btn ghost">LINE: {CONTACT_LINE}</a>
                 </div>
               )}
             <button type="button" className="fx-back" onClick={back}>← {L("กลับไปดูทั้งโรงงาน", "Back to the factory", "工場全体に戻る")}</button>

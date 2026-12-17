@@ -23,6 +23,9 @@
   --surface: var(--ax-panel); --field-bg: var(--ax-panel-2);
   --err: #ff8a73; --okc: #7fd6a0;
 
+  /* the sticky header's height: what sticks under it keeps clear of it (two rows below 1180 px) */
+  --ax-head-h: 68px;
+
   min-height: 100vh;
   background: var(--ax-bg);
   color: var(--ax-ink);
@@ -96,17 +99,25 @@
 .ax-foot .ax-wrap > div { min-width: 0; }
 .ax-foot a:hover { color: var(--ax-ink); }
 
-@media (max-width: 760px) {
-  /* phones: the stations as a second row under the logo, scrolling sideways */
+@media (max-width: 1180px) {
+  /* no room for one row: the logo and tools on the first, the stations on a second, scrolling sideways */
+  .ax { --ax-head-h: 112px; }
   .ax-head .ax-wrap:has(> .ax-nav) { flex-wrap: wrap; row-gap: 0; min-height: 0; padding-top: 10px; }
   .ax-nav {
-    order: 3; flex: 0 0 100%; flex-wrap: nowrap; gap: 20px; overflow-x: auto; scrollbar-width: none;
-    padding: 6px 28px 8px 0; font-size: 14px; white-space: nowrap;
+    order: 3; flex: 0 0 100%; flex-wrap: nowrap; gap: 26px; overflow-x: auto; scrollbar-width: none;
+    padding: 0 28px 4px 0; white-space: nowrap;
     mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
   }
   .ax-nav::-webkit-scrollbar { display: none; }
-  .ax-nav a { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; }
-  .ax-nav a[aria-current="page"] { padding-bottom: 4px; }
+  .ax-nav a, .ax-nav a[aria-current="page"] { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0; }
+}
+@media (max-width: 760px) {
+  .ax { --ax-head-h: 96px; }
+  .ax-nav { gap: 20px; font-size: 14px; }
+  /* a finger's worth of height for the small links */
+  .ax-login { display: inline-flex; align-items: center; min-height: 40px; white-space: nowrap; }
+  .ax-foot a { margin: 0; padding: 8px 0; }
+  .ax-sbar-right a { display: inline-flex; align-items: center; min-height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ax-btn, .ax-kit { transition: none; }
@@ -393,7 +404,7 @@ textarea.ax-field { min-height: 132px; padding: 10px 12px; font-size: 14px; line
 .ax-mk-variant .minibtn.solid { background: var(--ax-ink); border-color: var(--ax-ink); color: var(--ax-bg); }
 .ax-mk-variant select.ainput option { background: #141619; }
 .ax-mk-variant .acard:first-child .dim { color: #55585d; border-color: #e5e3dc !important; }
-.ax-mk-buy { flex: 1 1 360px; min-width: 0; position: sticky; top: 88px; display: flex; flex-direction: column; gap: 18px; padding: 28px; border-radius: 22px; background: var(--ax-panel); border: 1px solid #23262a; }
+.ax-mk-buy { flex: 1 1 360px; min-width: 0; position: sticky; top: calc(var(--ax-head-h) + 20px); display: flex; flex-direction: column; gap: 18px; padding: 28px; border-radius: 22px; background: var(--ax-panel); border: 1px solid #23262a; }
 .ax-mk-buy h1 { margin: 0; font-size: clamp(32px, 3.4vw, 46px); font-weight: 800; line-height: 1.1; }
 .ax-mk-by { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 0 -12px; border-radius: 14px; text-decoration: none; color: var(--ax-ink-2); }
 .ax-mk-by:hover { background: #1a1c20; }
@@ -481,12 +492,12 @@ textarea.ax-field { min-height: 132px; padding: 10px 12px; font-size: 14px; line
 .ax-acc-stats b { font-family: var(--ax-display); font-weight: 400; font-size: 38px; line-height: 1; }
 .ax-acc-stats span { font-size: 12.5px; color: var(--ax-mute); }
 .ax-acc { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 32px; align-items: start; }
-.ax-acc-nav { position: sticky; top: 92px; display: flex; flex-direction: column; gap: 2px; }
+.ax-acc-nav { position: sticky; top: calc(var(--ax-head-h) + 24px); display: flex; flex-direction: column; gap: 2px; }
 .ax-acc-nav button { display: flex; justify-content: space-between; align-items: center; min-height: 46px; padding: 0 14px; border: 0; border-radius: 12px; background: transparent; color: var(--ax-ink-2); font-size: 15px; text-align: left; }
 .ax-acc-nav button:hover { background: #15171a; color: var(--ax-ink); }
 .ax-acc-nav button[aria-selected="true"] { background: #1a1c20; color: var(--ax-ink); box-shadow: inset 3px 0 0 var(--ax-accent); }
 .ax-acc-nav button span { font-family: var(--ax-mono); font-size: 12px; color: var(--ax-mute); }
-.ax-acc-body { min-width: 0; }
+.ax-acc-body { min-width: 0; container-type: inline-size; }
 .ax-acc-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 22px 0 4px; }
 .ax-acc-empty b { font-size: 18px; }
 .ax-acc-empty span { color: var(--ax-mute); font-size: 14px; margin-bottom: 8px; }
@@ -501,9 +512,13 @@ textarea.ax-field { min-height: 132px; padding: 10px 12px; font-size: 14px; line
   .ax-acc-stats b { font-size: 28px; }
 }
 @media (max-width: 760px) {
-  /* keep the header to one row on phones: the page has its own call to action */
-  .ax-head .ax-wrap { flex-wrap: nowrap; }
+  /* the logo and tools share one row on phones: the page has its own call to action */
+  .ax-head .ax-wrap { flex-wrap: nowrap; column-gap: 8px; }
+  .ax-brand { gap: 8px; }
+  .ax-brand img { height: 26px; }
+  .ax-brand b { font-size: 19px; }
   .ax-tools { gap: 8px; }
+  .ax-pill button { padding: 0 9px; min-height: 40px; }
   .ax-tools > .ax-btn.solid { display: none; }
   .ax-auth-art h2 { font-size: 28px; }
   .ax-auth-art .ax-mono { font-size: 10.5px; }
@@ -596,3 +611,10 @@ textarea.ax-field { min-height: 132px; padding: 10px 12px; font-size: 14px; line
 
 /* /tracking: the cut between far-apart stations (and every move, with reduced motion) */
 
+/* the smallest phones, signed in: the bell, the avatar and the languages need the name's room */
+@media (max-width: 350px) { .ax-head .ax-wrap:has(.usermenu):has(.ax-pill) .ax-brand b { display: none; } }
+
+/* iPhones zoom the whole page in when a field under 16px is tapped */
+@media (max-width: 760px), (pointer: coarse) {
+  .ax :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) { font-size: 16px !important; }
+}
