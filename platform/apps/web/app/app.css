@@ -715,3 +715,6 @@ button.st-tag:hover { border-color: rgba(255,255,255,.55); }
 }
 /* round markers on the pictures: small to look at, a finger's size to tap */
 .dz-callouts[data-dots] .dz-tag::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
+/* over a scene that is drawn again every frame, a blur behind the panels is worked out again every frame too: plain glass */
+.st-play .acard, .app.ax .st-play .acard, .st-play .acc-who, .st-play .acc-tabs button, .st-play .dz-home, .st-play .bd-3d-ctl > *, .st-tag { backdrop-filter: none; }
+@media (min-width: 981px) { .st-play .acard, .app.ax .st-play .acard { background: rgba(17,18,20,.9); } }

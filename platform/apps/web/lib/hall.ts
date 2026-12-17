@@ -33,6 +33,22 @@ const materials = (o: any): any[] => (Array.isArray(o.material) ? o.material : [
 
 /** the hall's back wall */
 export const WALL = -8;
+/** the most the scene is drawn at, however big and sharp the screen */
+const MAX_PIXELS = 3_200_000;
+/** a frame longer than this, most of the time, is a machine that can't keep up */
+const SLOW_MS = 24;
+
+/** is there no graphics card behind WebGL, only the processor (a browser with hardware acceleration off)? */
+let byCpu: boolean | null = null;
+function drawnByCpu() {
+  if (byCpu !== null) return byCpu;
+  byCpu = false;
+  const gl = document.createElement("canvas").getContext("webgl");
+  const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+  if (gl && ext) byCpu = /swiftshader|basic render|llvmpipe|softpipe|software/i.test(String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)));
+  gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  return byCpu;
+}
 
 export type Hall = ReturnType<typeof createHall>;
 
@@ -49,11 +65,12 @@ export function createHall(THREE: any, el: HTMLElement, o: {
   const still = prefersReducedMotion();
   const phone = () => el.clientWidth < 640;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const soft = drawnByCpu();
+  const renderer = new THREE.WebGLRenderer({ antialias: !soft });
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false; // the loop asks for them, every few frames
   const canvas: HTMLCanvasElement = renderer.domElement;
   el.prepend(canvas);
 
@@ -228,11 +245,40 @@ export function createHall(THREE: any, el: HTMLElement, o: {
   const fit = () => {
     const w = el.clientWidth, h = el.clientHeight, r = o.inset().right;
     if (!w || !h) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2, Math.sqrt(MAX_PIXELS / (w * h))) * sharp);
     renderer.setSize(w, h);
     if (r > 0 && w > r * 1.6) { camera.aspect = (w + r) / h; camera.setViewOffset(w + r, h, r, 0, w, h); }
     else { camera.clearViewOffset(); camera.aspect = w / h; }
     camera.updateProjectionMatrix();
-    aim(!fly);
+  };
+  const refit = () => { fit(); aim(!fly); };
+
+  // ---------- a machine that can't keep up gets a coarser picture, and shadows that follow less often ----------
+  // (one known to have no graphics card starts there)
+  let sharp = soft ? 0.5 : 1, shadowEvery = soft ? 10 : 2, stage = soft ? 2 : 0, slow = soft ? Infinity : 0;
+  let pace: number[] = [], paceFrom = 0, paceAt = 0;
+  const keepUp = (now: number, ms: number) => {
+    if (!paceFrom) paceFrom = now + 3000; // not while everything is still loading
+    if (stage < 0 || now < paceFrom) return;
+    if (!pace.length) paceAt = now;
+    pace.push(ms);
+    if (pace.length < 40 && (pace.length < 7 || now - paceAt < 1500)) return;
+    const mid = pace.sort((a, b) => a - b)[pace.length >> 1];
+    pace = []; paceFrom = now + 300;
+    if (stage === 0) {
+      if (mid < SLOW_MS) return;
+      slow = mid; stage = mid > SLOW_MS * 3 ? 2 : 1;
+    } else if (stage === 1 && mid >= SLOW_MS) stage = 2;
+    else {
+      // hopeless (no graphics card): the page without 3D
+      if (mid > 150) { stage = -1; o.onLost(); return; }
+      // no faster for it (a screen held at 30 frames a second, or busy with something else): the full picture again
+      stage = mid > slow * 0.85 ? -2 : -1;
+      if (stage === -1) return;
+    }
+    sharp = stage === 1 ? 0.65 : stage === 2 ? 0.45 : 1;
+    shadowEvery = stage === 1 ? 4 : stage === 2 ? 10 : 2;
+    fit();
   };
 
   // ---------- taps: a tap picks, a drag looks round ----------
@@ -287,12 +333,13 @@ export function createHall(THREE: any, el: HTMLElement, o: {
     }
   };
 
-  let raf = 0, last = performance.now();
+  let raf = 0, last = performance.now(), frame = 0, seen = true;
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop);
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const ms = now - last, dt = Math.min(0.1, ms / 1000);
     last = now;
-    if (document.hidden) return;
+    if (document.hidden || !seen) return; // another tab, or scrolled out of sight
+    keepUp(now, ms);
     if (fly) {
       const t = clamp((now - fly.t0) / fly.ms, 0, 1), k = smooth(t);
       camera.position.lerpVectors(fly.p0, fly.from, k);
@@ -306,19 +353,22 @@ export function createHall(THREE: any, el: HTMLElement, o: {
     spot.position.set(controls.target.x + 1.6, 6.4, controls.target.z + 5);
     spot.target.position.copy(controls.target);
     parts?.tick(now, still ? 1 : 1 - Math.exp(-dt * 7), dt);
+    if (frame++ % shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
     placeTags();
   };
-  const ro = new ResizeObserver(fit);
+  const ro = new ResizeObserver(refit);
+  const io = new IntersectionObserver(list => { seen = list[list.length - 1].isIntersecting; });
 
   return {
     scene, camera, canvas, still, phone, env, anchors,
-    keep, css, V, std, basic, add, paint, canvasTexture, adopt, prop, stripe, lamp, dockDoor, tapBox, shape, back, fit, look,
+    keep, css, V, std, basic, add, paint, canvasTexture, adopt, prop, stripe, lamp, dockDoor, tapBox, shape, back, fit: refit, look,
     /** set going, once the scene's own parts are there */
     start(p: HallParts) {
       parts = p;
       ro.observe(el);
-      fit();
+      io.observe(el);
+      refit();
       raf = requestAnimationFrame(loop);
     },
     /** takes a thing out of what can be tapped */
@@ -326,6 +376,7 @@ export function createHall(THREE: any, el: HTMLElement, o: {
     dispose() {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      io.disconnect();
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointermove", onMove);

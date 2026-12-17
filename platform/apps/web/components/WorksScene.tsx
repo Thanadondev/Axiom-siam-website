@@ -70,7 +70,7 @@ export default function WorksScene(props: Props) {
         const there = rooms.get(i);
         if (there) return there;
         const x = i * GAP, id = latest.current.bays[i].printer;
-        const r: Bay = { x, feeds: [], rail: createRail(THREE, hall, x, { span: () => (phone() ? 2 : 4), textureSize: phone() ? 1024 : 1536 }) };
+        const r: Bay = { x, feeds: [], rail: createRail(THREE, hall, x, { span: () => (phone() ? 2 : 4), textureSize: 1024 }) };
         rooms.set(i, r);
         r.rail.build();
         const sign = paint(1024, 200, c => {
@@ -101,7 +101,7 @@ export default function WorksScene(props: Props) {
         for (const f of r.feeds) {
           if (f.drawn === k) continue;
           f.drawn = k;
-          Promise.all(p.pieces.map(src => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }))).then(list => {
+          Promise.all(p.pieces.map(src => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => { const done = () => ok(i); i.decode().then(done, done); }; i.onerror = no; i.src = src; }))).then(list => {
             if (dead || f.drawn !== k) return;
             const w = 1024, h = Math.max(256, Math.round((1024 * (f.own?.height || 1)) / (f.own?.width || 1)));
             const el = document.createElement("canvas");

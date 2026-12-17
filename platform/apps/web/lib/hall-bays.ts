@@ -187,12 +187,13 @@ export function createRail(THREE: any, hall: Hall, x: number, o: { span: () => n
         const row = missing[0];
         let h = free[0];
         if (!h) {
-          const j = await loadJersey(THREE, kit, { hanger: true, textureSize: o.textureSize ?? (phone() ? 512 : 1024) });
+          const j = await loadJersey(THREE, kit, { hanger: true, lite: true, textureSize: o.textureSize ?? (phone() ? 512 : 1024) });
           if (mine !== gen) { j.dispose(); return; }
           const holder = new THREE.Group();
           j.group.scale.setScalar(BIB);
           j.group.position.set(0, RAIL_Y - (j.hookTop ?? j.top + 0.62) * BIB, -(j.hookZ ?? 0) * BIB);
-          j.group.traverse((m: any) => { if (m.isMesh) m.castShadow = true; });
+          // (the lining is inside the body: its shadow is the body's)
+          j.group.traverse((m: any) => { if (m.isMesh) m.castShadow = m.userData.part !== "Lining"; });
           holder.add(j.group);
           scene.add(holder);
           h = { j, holder, hit: null, row: -1, key: "" };
